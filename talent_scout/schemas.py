@@ -155,6 +155,7 @@ class EmployerCount(StrictModel):
 
     name: str = Field(min_length=1)
     n: int = Field(ge=0)
+    posting_ids: list[str] = Field(default_factory=list)
 
 
 class DemandStats(StrictModel):
@@ -163,6 +164,8 @@ class DemandStats(StrictModel):
     n_relevant: int = Field(ge=0)
     n_recent_7d: int = Field(ge=0)
     top_employers: list[EmployerCount] = Field(default_factory=list)
+    recent_posting_ids: list[str] = Field(default_factory=list)
+    relevant_posting_ids: list[str] = Field(default_factory=list)
 
 
 class CompensationStats(StrictModel):
@@ -178,6 +181,7 @@ class CompensationStats(StrictModel):
     n_predicted_excluded: int = Field(default=0, ge=0)
     currency: str = Field(default="INR", min_length=3, max_length=3)
     disclosed_values: list[float] = Field(default_factory=list)
+    disclosed_posting_ids: list[str] = Field(default_factory=list)
 
 
 class SkillCount(StrictModel):
@@ -186,6 +190,7 @@ class SkillCount(StrictModel):
     canonical: str = Field(min_length=1)
     n_postings: int = Field(ge=0)
     variants: list[str] = Field(default_factory=list)
+    posting_ids: list[str] = Field(default_factory=list)
 
 
 class DroppedPosting(StrictModel):

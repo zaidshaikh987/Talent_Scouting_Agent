@@ -73,8 +73,14 @@ _SKILL_SYNONYMS: dict[str, str] = {
     "llm": "LLM",
     "llms": "LLM",
     "nlp": "NLP",
+    "ai": "AI",
+    "artificial intelligence": "AI",
+    "genai": "GenAI",
+    "generative ai": "GenAI",
+    "rag": "RAG",
     "machine learning": "Machine Learning",
     "ml": "Machine Learning",
+    "mlops": "MLOps",
     "scikit-learn": "Scikit-learn",
     "sklearn": "Scikit-learn",
     "pytorch": "PyTorch",
@@ -85,8 +91,37 @@ _SKILL_SYNONYMS: dict[str, str] = {
     "git": "Git",
     "ci/cd": "CI/CD",
     "cicd": "CI/CD",
+    "devops": "DevOps",
+    "full-stack": "Full-Stack",
+    "fullstack": "Full-Stack",
+    "full stack": "Full-Stack",
+    "backend": "Backend",
+    "back-end": "Backend",
+    "back end": "Backend",
+    "frontend": "Frontend",
+    "front-end": "Frontend",
+    "front end": "Frontend",
+    "microservices": "Microservices",
+    "distributed systems": "Distributed Systems",
+    "system design": "System Design",
+    "data engineering": "Data Engineering",
+    "spring boot": "Spring Boot",
     "golang": "Go",
     "java": "Java",
+    "scala": "Scala",
+    "kotlin": "Kotlin",
+    "ruby": "Ruby",
+    "php": "PHP",
+    "swift": "Swift",
+    "html": "HTML",
+    "css": "CSS",
+    "etl": "ETL",
+    "linux": "Linux",
+    "agile": "Agile",
+    "scrum": "Scrum",
+    "saas": "SaaS",
+    "cloud": "Cloud",
+    "c/c++": "C/C++",
     "c++": "C++",
     "cpp": "C++",
     "c#": "C#",
@@ -95,6 +130,8 @@ _SKILL_SYNONYMS: dict[str, str] = {
     "graphql": "GraphQL",
     "rest api": "REST API",
     "restful": "REST API",
+    "api": "API",
+    "apis": "API",
     "google analytics": "Google Analytics",
     "rtos": "RTOS",
 }
@@ -110,6 +147,14 @@ _ALIAS_PATTERN = re.compile(
 _R_LANG_PATTERN = re.compile(
     r"(?<![A-Za-z0-9_])R(?=\s*(?:,|/|&|\band\b|\bprogramming\b|\blanguage\b))"
 )
+
+
+def has_canonical_skill(raw: str) -> bool:
+    """Return True if raw maps to a known canonical skill entry."""
+    cleaned = raw.strip()
+    if not cleaned:
+        return False
+    return cleaned == "R" or cleaned.lower() in _SKILL_SYNONYMS
 
 
 def canonicalize(raw: str) -> str:

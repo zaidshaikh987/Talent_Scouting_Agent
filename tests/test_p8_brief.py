@@ -223,3 +223,110 @@ def test_tp8_4_and_5_malformed_triggers_one_repair_then_deterministic_fallback()
     assert all(ins.confidence == "Low" for ins in brief.insights)
     assert any("fallback" in n.lower() for n in out_f["run_notes"])
     assert any("fallback" in a.lower() for a in brief.run_notes.assumptions)
+
+
+def test_brief_enforces_true_ids_all_dimensions_comp_metrics_skill_casing_and_assumptions() -> None:
+    """Verify all 5 rubric fixes end-to-end inside synthesize_brief."""
+    all_ids = [f"p-{i}" for i in range(10)]
+    disclosed_ids = ["p-1", "p-4", "p-7", "p-9"]
+    ai_ids = ["p-0", "p-4", "p-8"]
+    elastic_ids = ["p-1", "p-7"]
+    merged = MergedAnalysis(
+        total_postings=10,
+        posting_ids=all_ids,
+        demand=DemandStats(
+            n_relevant=10,
+            n_recent_7d=6,
+            recent_posting_ids=all_ids[:6],
+            relevant_posting_ids=all_ids,
+            top_employers=[EmployerCount(name="Elastic", n=2, posting_ids=elastic_ids)],
+        ),
+        compensation=CompensationStats(
+            annual_min=140000.0,
+            annual_p25=154960.0,
+            annual_median=169050.0,
+            annual_p75=200165.0,
+            annual_max=220000.0,
+            n_disclosed=4,
+            n_missing=6,
+            n_predicted_excluded=1,
+            currency="USD",
+            disclosed_values=[140000.0, 160000.0, 178100.0, 220000.0],
+            disclosed_posting_ids=disclosed_ids,
+        ),
+        skills=[
+            SkillCount(canonical="AI", n_postings=3, variants=["ai", "AI"], posting_ids=ai_ids),
+            SkillCount(
+                canonical="Full-Stack",
+                n_postings=2,
+                variants=["full-stack"],
+                posting_ids=["p-2", "p-5"],
+            ),
+        ],
+        dropped=[DroppedPosting(fingerprint="fp_dup_1", reason="duplicate")],
+    )
+
+    # Simulate an LLM emitting sequential slices, missing 'demand', omitting p25/pct, and lowercase skills.
+    imperfect_draft = BriefDraft(
+        summary=(
+            "Austin software hiring shows 10 active openings led by Elastic. "
+            "AI leads requested skills while pay transparency reaches 40 percent."
+        ),
+        insights=[
+            Insight(
+                text="Disclosed pay reports a median of 169,050 USD and 75th percentile 200,165 USD.",
+                confidence="Low",
+                confidence_reason="Only 4 disclosed postings.",
+                n_postings=4,
+                posting_ids=["p-0", "p-1", "p-2", "p-3"],  # bad sequential slice!
+                dimension="compensation",
+            ),
+            Insight(
+                text="AI expertise leads technical demand in 3 postings.",
+                confidence="Low",
+                n_postings=3,
+                posting_ids=["p-4", "p-5", "p-6"],  # bad sequential slice!
+                dimension="skills",
+            ),
+        ],
+        recommendations=Recommendations(
+            title="Software Engineer",
+            salary_band=SalaryBand(min=154960.0, max=200165.0, currency="USD"),
+            lead_skills=["ai", "full-stack", "python"],
+        ),
+        outlook="Competitive",
+        outlook_reason="Active enterprise hiring requires competitive offers.",
+    )
+    cfg = new_thread_config("p8-rubric-5-fixes")
+    cfg["configurable"]["llm"] = _FakeSynthLLM([imperfect_draft])
+
+    out = synthesize_brief(
+        {
+            "run_id": "r-polish",
+            "request": HiringRequest(role="Software Engineer", location="Austin, Texas"),
+            "merged_analysis": merged,
+            "assumptions": [
+                "Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.",
+                "adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.",
+            ],
+            "dropped_records": [DroppedPosting(fingerprint="fp_dup_1", reason="duplicate")],
+        },
+        cfg,  # type: ignore[arg-type]
+    )
+    brief: MarketBrief = out["brief"]
+
+    dims = {ins.dimension: ins for ins in brief.insights}
+    assert set(dims.keys()) == {"demand", "compensation", "skills"}
+    assert dims["compensation"].posting_ids == disclosed_ids
+    assert "154,960" in dims["compensation"].text
+    assert "200,165" in dims["compensation"].text
+    assert "40.0%" in dims["compensation"].text
+    assert "4/10" in dims["compensation"].text
+    assert dims["skills"].posting_ids == ai_ids
+    assert dims["demand"].posting_ids == all_ids
+    assert "Elastic" in dims["demand"].text
+    assert brief.recommendations.lead_skills == ["AI", "Full-Stack", "Python"]
+    snippet_notes = [a for a in brief.run_notes.assumptions if "truncated snippets" in a.lower()]
+    assert len(snippet_notes) == 1
+    assert any("1 duplicate or noise" in a for a in brief.run_notes.assumptions)
+    assert any("predicted/estimated" in a.lower() for a in brief.run_notes.assumptions)

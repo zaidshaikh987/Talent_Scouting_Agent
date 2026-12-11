@@ -209,6 +209,15 @@ def test_fx_conversion_and_periods() -> None:
 
     assert canonicalize("") == ""
     assert canonicalize("R") == "R"
+    assert canonicalize("ai") == "AI"
+    assert canonicalize("artificial intelligence") == "AI"
+    assert canonicalize("full-stack") == "Full-Stack"
+    assert canonicalize("fullstack") == "Full-Stack"
+    assert canonicalize("ml") == "Machine Learning"
+    assert canonicalize("devops") == "DevOps"
+    assert canonicalize("mlops") == "MLOps"
+    skills_ai, _ = extract_skills("Looking for AI and Full-Stack engineers with ML and DevOps.")
+    assert {"AI", "Full-Stack", "Machine Learning", "DevOps"}.issubset(set(skills_ai))
     skills_more, _ = extract_skills("Built with Node.js, C++, and R, Python.")
     assert {"Node.js", "C++", "R", "Python"}.issubset(set(skills_more))
     assert extract_skills("   ") == ([], {})

@@ -1,7 +1,7 @@
 <!--
 purpose: Inspect one bounded batch of job postings (<= 40 items) to flag non-job noise/recruiter spam and extract mentioned technical/role skills per posting.
 inputs: batch_index, target_currency, and JSON lines of postings (id, fingerprint, title, company, description snippet).
-last_change: P6 initial version
+last_change: Rubric polish — suppress repetitive per-batch boilerplate in assumptions and enforce canonical skill casing
 token_budget: <= 4000 input tokens (never embeds more than one batch of <= 40 postings)
 -->
 
@@ -11,7 +11,8 @@ You are a meticulous talent-market data analyst cleaning and tagging a single ba
 # Task
 Review the single batch of postings below and return a structured classification matching the bound output schema:
 1. Flag non-job noise (recruiter clickbait, "make money fast" ads, MLM/spam, or obvious duplicate junk) in `dropped` with each item's `fingerprint` and concise `reason`.
-2. For every legitimate posting, list the distinct skills explicitly stated in its title or description under `posting_skills` (one entry per `posting_id`, listing each skill once per posting and merging obvious spelling variants like "Postgres" / "PostgreSQL").
+2. For every legitimate posting, list the distinct skills explicitly stated in its title or description under `posting_skills` (one entry per `posting_id`, listing each skill once per posting and merging obvious spelling variants like "Postgres" / "PostgreSQL", "ai" / "AI", "full-stack" / "Full-Stack").
+3. Leave `assumptions` empty (`[]`) during normal batch tagging — never repeat generic methodology boilerplate about how you read titles/descriptions or evaluated spam; only record genuine unexpected data anomalies affecting this specific batch.
 
 Batch metadata:
 - Batch index: {batch_index}

@@ -277,3 +277,62 @@ async def test_graph_send_fanout_executes_parallel_batches_and_merges(
     assert len(done["batch_summaries"]) == 2
     assert done["merged_analysis"].total_postings == 45
     assert done["merged_analysis"].compensation.n_disclosed == 45
+
+
+def test_exact_evidence_ids_and_clean_batch_assumptions() -> None:
+    """Verify per-skill, per-employer, disclosed-salary, and recent IDs + no LLM boilerplate."""
+    p0 = _make_norm(0, company="Elastic", annual_mid=160000.0, skills=["Python"], day=10)
+    p1 = _make_norm(1, company="Oracle", annual_mid=None, skills=["AI", "Java"], day=10)
+    p2 = _make_norm(2, company="Elastic", annual_mid=200000.0, skills=["AI"], day=1)
+
+    cfg0 = new_thread_config("p6-ev-0")
+    cfg0["configurable"]["llm"] = _FakeBatchLLM(
+        BatchLLMOutput(
+            assumptions=["Extracted skills strictly from titles in batch 0."],
+        )
+    )
+    cfg1 = new_thread_config("p6-ev-1")
+    cfg1["configurable"]["llm"] = _FakeBatchLLM(
+        BatchLLMOutput(
+            assumptions=["All postings in batch 1 appeared legitimate."],
+        )
+    )
+
+    out0 = analyze_batch(
+        {
+            "run_id": "r-ev",
+            "batch_index": 0,
+            "batch_postings": [p0, p1],
+            "target_currency": "USD",
+            "reference_now_iso": "2026-12-12T00:00:00+00:00",
+        },
+        cfg0,  # type: ignore[arg-type]
+    )
+    out1 = analyze_batch(
+        {
+            "run_id": "r-ev",
+            "batch_index": 1,
+            "batch_postings": [p2],
+            "target_currency": "USD",
+            "reference_now_iso": "2026-12-12T00:00:00+00:00",
+        },
+        cfg1,  # type: ignore[arg-type]
+    )
+
+    b0, b1 = out0["batch_summaries"][0], out1["batch_summaries"][0]
+    # Per-batch LLM chatter must not leak into assumptions.
+    assert b0.assumptions == []
+    assert b1.assumptions == []
+
+    m_fwd = merge_analysis({"run_id": "r-ev", "batch_summaries": [b0, b1]})["merged_analysis"]
+    m_rev = merge_analysis({"run_id": "r-ev", "batch_summaries": [b1, b0]})["merged_analysis"]
+    assert m_fwd == m_rev
+    assert m_fwd.compensation.disclosed_posting_ids == ["p-0", "p-2"]
+    assert m_fwd.demand.recent_posting_ids == ["p-0", "p-1"]
+    assert m_fwd.demand.relevant_posting_ids == ["p-0", "p-1", "p-2"]
+    emp_map = {e.name: e.posting_ids for e in m_fwd.demand.top_employers}
+    assert emp_map["Elastic"] == ["p-0", "p-2"]
+    assert emp_map["Oracle"] == ["p-1"]
+    skill_map = {s.canonical: s.posting_ids for s in m_fwd.skills}
+    assert skill_map["AI"] == ["p-1", "p-2"]
+    assert skill_map["Python"] == ["p-0"]

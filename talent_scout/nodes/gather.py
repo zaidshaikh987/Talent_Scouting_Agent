@@ -187,6 +187,11 @@ def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
         )
 
     notes = [f"dedupe_normalize: kept={len(normalized)}, dropped_dup={len(dropped)}"]
+    if normalized:
+        assumptions.append(
+            "Adzuna job descriptions are truncated snippets; extracted skill counts reflect "
+            "explicit mentions in titles and snippets."
+        )
     if len(normalized) > MAX_POSTINGS:
         cap_msg = f"Capped postings at MAX_POSTINGS={MAX_POSTINGS} sorted newest-first."
         notes.append(f"dedupe_normalize: {cap_msg}")
