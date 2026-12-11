@@ -32,7 +32,7 @@ def _resolve_user_id(raw: dict[str, Any]) -> str:
         if cfg.get("user_id"):
             return str(cfg["user_id"]).strip()
     except RuntimeError:
-        pass
+        return "default"
     return "default"
 
 

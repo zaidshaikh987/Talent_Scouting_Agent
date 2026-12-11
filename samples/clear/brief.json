@@ -1,0 +1,139 @@
+{
+  "summary": "Hiring demand for Data Analysts in Bangalore is strong with 28 active openings across product and fintech employers. Disclosed annual pay centers around a median of 1,725,000 INR with SQL, Python, PostgreSQL, Tableau, and dbt leading skill requirements.",
+  "insights": [
+    {
+      "text": "28 active Data Analyst openings observed across 7 top Bangalore employers including Razorpay, Swiggy, and Flipkart.",
+      "confidence": "High",
+      "confidence_reason": null,
+      "n_postings": 28,
+      "posting_ids": [
+        "blr-da-001",
+        "blr-da-002",
+        "blr-da-003",
+        "blr-da-004",
+        "blr-da-005",
+        "blr-da-006",
+        "blr-da-007",
+        "blr-da-008",
+        "blr-da-009",
+        "blr-da-010",
+        "blr-da-011",
+        "blr-da-012",
+        "blr-da-013",
+        "blr-da-014",
+        "blr-da-015",
+        "blr-da-016",
+        "blr-da-017",
+        "blr-da-018",
+        "blr-da-019",
+        "blr-da-020",
+        "blr-da-021",
+        "blr-da-022",
+        "blr-da-023",
+        "blr-da-024",
+        "blr-da-025",
+        "blr-da-026",
+        "blr-da-027",
+        "blr-da-028"
+      ],
+      "dimension": "demand"
+    },
+    {
+      "text": "24 of 28 postings (85.7%) disclose annual compensation with a median of 1,725,000 INR (IQR 1,500,000 to 1,987,500 INR).",
+      "confidence": "Medium",
+      "confidence_reason": null,
+      "n_postings": 24,
+      "posting_ids": [
+        "blr-da-001",
+        "blr-da-002",
+        "blr-da-003",
+        "blr-da-004",
+        "blr-da-005",
+        "blr-da-006",
+        "blr-da-007",
+        "blr-da-008",
+        "blr-da-009",
+        "blr-da-010",
+        "blr-da-011",
+        "blr-da-012",
+        "blr-da-013",
+        "blr-da-014",
+        "blr-da-015",
+        "blr-da-016",
+        "blr-da-017",
+        "blr-da-018",
+        "blr-da-019",
+        "blr-da-020",
+        "blr-da-021",
+        "blr-da-022",
+        "blr-da-023",
+        "blr-da-024"
+      ],
+      "dimension": "compensation"
+    },
+    {
+      "text": "SQL, Python, PostgreSQL, Tableau, and dbt appear across all 28 analyzed listings.",
+      "confidence": "High",
+      "confidence_reason": null,
+      "n_postings": 28,
+      "posting_ids": [
+        "blr-da-001",
+        "blr-da-002",
+        "blr-da-003",
+        "blr-da-004",
+        "blr-da-005",
+        "blr-da-006",
+        "blr-da-007",
+        "blr-da-008",
+        "blr-da-009",
+        "blr-da-010",
+        "blr-da-011",
+        "blr-da-012",
+        "blr-da-013",
+        "blr-da-014",
+        "blr-da-015",
+        "blr-da-016",
+        "blr-da-017",
+        "blr-da-018",
+        "blr-da-019",
+        "blr-da-020",
+        "blr-da-021",
+        "blr-da-022",
+        "blr-da-023",
+        "blr-da-024",
+        "blr-da-025",
+        "blr-da-026",
+        "blr-da-027",
+        "blr-da-028"
+      ],
+      "dimension": "skills"
+    }
+  ],
+  "recommendations": {
+    "title": "Data Analyst",
+    "salary_band": {
+      "min": 1500000.0,
+      "max": 1987500.0,
+      "currency": "INR"
+    },
+    "lead_skills": [
+      "SQL",
+      "Python",
+      "PostgreSQL",
+      "Tableau",
+      "dbt"
+    ]
+  },
+  "outlook": "Competitive",
+  "outlook_reason": "Multiple funded product and fintech firms compete for the same SQL/Python/dbt analytics stack.",
+  "run_notes": {
+    "questions_asked": [],
+    "answers": [],
+    "postings_analysed": 28,
+    "assumptions": [
+      "Sample run executed against recorded Adzuna API v1 fixture payloads."
+    ],
+    "retries": 0,
+    "dropped": 0
+  }
+}
