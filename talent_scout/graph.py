@@ -10,6 +10,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.base import BaseStore
 from langgraph.types import RetryPolicy, Send
 
 from talent_scout import schemas
@@ -107,6 +108,7 @@ def fan_out_batches(state: ScoutState) -> list[Send]:
 
 def build_graph(
     checkpointer: Any = None,
+    store: BaseStore | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
     """Build and compile the Talent Market Scout StateGraph."""
     saver = checkpointer if checkpointer is not None else new_checkpointer()
@@ -158,4 +160,4 @@ def build_graph(
     builder.add_edge("render_outputs", "finalize")
     builder.add_edge("finalize", END)
 
-    return builder.compile(checkpointer=saver)
+    return builder.compile(checkpointer=saver, store=store)

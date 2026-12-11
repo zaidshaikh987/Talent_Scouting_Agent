@@ -1,10 +1,12 @@
-"""Intake node: normalize and validate incoming hiring requests."""
+"""Intake node: normalize and validate incoming hiring requests with optional Store prefs."""
 
 from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
 
+from langgraph.config import get_config, get_store
+from langgraph.store.base import BaseStore
 from pydantic import ValidationError
 
 from talent_scout.config import get_settings
@@ -20,6 +22,51 @@ def _clean_optional_str(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _resolve_user_id(raw: dict[str, Any]) -> str:
+    if raw.get("user_id"):
+        return str(raw["user_id"]).strip()
+    try:
+        cfg = get_config().get("configurable") or {}
+        if cfg.get("user_id"):
+            return str(cfg["user_id"]).strip()
+    except RuntimeError:
+        pass
+    return "default"
+
+
+def _get_active_store() -> BaseStore | None:
+    try:
+        return get_store()
+    except RuntimeError:
+        return None
+
+
+def _resolve_currency_with_store(
+    explicit_currency: str | None,
+    country: str | None,
+    user_id: str,
+    notes: list[str],
+) -> str:
+    settings = get_settings()
+    store = _get_active_store()
+    stored_currency: str | None = None
+    if explicit_currency is None and store is not None:
+        item = store.get(("user_prefs", user_id), "currency")
+        if item is not None and isinstance(item.value, dict) and item.value.get("currency"):
+            stored_currency = str(item.value["currency"]).upper()
+            notes.append(
+                f"intake: recalled preferred currency '{stored_currency}' from LangGraph Store"
+            )
+    resolved = (
+        explicit_currency.upper()
+        if explicit_currency is not None
+        else (stored_currency or infer_currency_for_country(country, settings.target_currency))
+    )
+    if explicit_currency is not None and store is not None:
+        store.put(("user_prefs", user_id), "currency", {"currency": resolved})
+    return resolved
 
 
 def intake(state: ScoutState) -> dict[str, Any]:
@@ -44,12 +91,9 @@ def intake(state: ScoutState) -> dict[str, Any]:
     elif country is not None:
         country = country.lower()
 
-    settings = get_settings()
-    currency = _clean_optional_str(raw.get("currency"))
-    resolved_currency = (
-        currency.upper()
-        if currency is not None
-        else infer_currency_for_country(country, settings.target_currency)
+    notes = [f"intake: normalized role='{role}', location='{location}'"]
+    resolved_currency = _resolve_currency_with_store(
+        _clean_optional_str(raw.get("currency")), country, _resolve_user_id(raw), notes
     )
     work_mode = _clean_optional_str(raw.get("work_mode"))
     normalized_payload: dict[str, Any] = {
@@ -75,5 +119,5 @@ def intake(state: ScoutState) -> dict[str, Any]:
         "fetch_attempt": 0,
         "clarify_attempts": 0,
         "api_exhausted": False,
-        "run_notes": [f"intake: normalized role='{request.role}', location='{request.location}'"],
+        "run_notes": notes,
     }

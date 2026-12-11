@@ -6,6 +6,7 @@ import operator
 from typing import Annotated, Any, TypedDict, get_type_hints
 from uuid import uuid4
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import TypeAdapter
 
 from talent_scout.config import MAX_POSTINGS, MAX_RUN_NOTES, RECURSION_LIMIT
@@ -161,7 +162,7 @@ def new_thread_config(
     thread_id: str | None = None,
     *,
     recursion_limit: int = RECURSION_LIMIT,
-) -> dict[str, Any]:
+) -> RunnableConfig:
     """Build a LangGraph runnable config with a stable thread_id and recursion_limit."""
     tid = thread_id or str(uuid4())
     return {"configurable": {"thread_id": tid}, "recursion_limit": recursion_limit}
