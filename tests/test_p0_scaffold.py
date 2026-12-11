@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from io import StringIO
+from pathlib import Path
 
 import pytest
 
@@ -17,7 +18,13 @@ from talent_scout.errors import (
     ScoutError,
 )
 from talent_scout.graph import build_graph
-from talent_scout.logging import RunContextFilter, configure_logging, get_logger, set_log_context
+from talent_scout.logging import (
+    RunContextFilter,
+    SecretRedactFilter,
+    configure_logging,
+    get_logger,
+    set_log_context,
+)
 
 
 def test_error_hierarchy() -> None:
@@ -84,3 +91,20 @@ def test_empty_graph_compiles(thread_config: dict[str, object]) -> None:
     assert compiled is not None
     assert "configurable" in thread_config
     assert compiled.get_graph() is not None
+
+
+def test_logging_redacts_secrets_and_writes_file(tmp_path: Path) -> None:
+    log_path = tmp_path / "logs" / "scout.log"
+    configure_logging("INFO", log_file=log_path)
+    httpx_logger = logging.getLogger("httpx")
+    httpx_logger.info(
+        'HTTP Request: GET https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=id1&app_key=supersecret99 "HTTP/1.1 200 OK"'
+    )
+    for h in httpx_logger.handlers:
+        h.flush()
+    contents = log_path.read_text(encoding="utf-8")
+    assert "supersecret99" not in contents
+    assert "app_key=***" in contents
+    assert SecretRedactFilter().filter(
+        logging.LogRecord("x", logging.INFO, "", 0, "app_key=%s", ("secretval",), None)
+    )

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextvars import ContextVar
+from pathlib import Path
 from typing import Any
 
 _RUN_ID: ContextVar[str] = ContextVar("talent_scout_run_id", default="-")
 _NODE_NAME: ContextVar[str] = ContextVar("talent_scout_node_name", default="-")
 
 LOG_FORMAT = "%(asctime)s | %(levelname)s | run_id=%(run_id)s | node=%(node)s | %(message)s"
+_SECRET_QUERY_RE = re.compile(r"(app_key|api_key|key)=([^&\s\"']+)", flags=re.IGNORECASE)
 
 
 class RunContextFilter(logging.Filter):
@@ -21,6 +24,19 @@ class RunContextFilter(logging.Filter):
             record.run_id = _RUN_ID.get()
         if not hasattr(record, "node"):
             record.node = _NODE_NAME.get()
+        return True
+
+
+class SecretRedactFilter(logging.Filter):
+    """Mask sensitive query secrets (such as Adzuna app_key) before logging."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Redact sensitive URL query params in rendered message text."""
+        msg = record.getMessage()
+        redacted = _SECRET_QUERY_RE.sub(r"\1=***", msg)
+        if redacted != msg:
+            record.msg = redacted
+            record.args = ()
         return True
 
 
@@ -37,16 +53,38 @@ class _ScoutLoggerAdapter(logging.LoggerAdapter[logging.Logger]):
         return msg, kwargs
 
 
-def configure_logging(level: str = "INFO") -> None:
-    """Configure package logger formatting with run_id and node name."""
-    pkg_logger = logging.getLogger("talent_scout")
-    pkg_logger.setLevel(getattr(logging, level.upper(), logging.INFO))
-    if not pkg_logger.handlers:
-        handler = logging.StreamHandler()
-        handler.addFilter(RunContextFilter())
-        handler.setFormatter(logging.Formatter(LOG_FORMAT))
-        pkg_logger.addHandler(handler)
-    pkg_logger.propagate = False
+def _attach_handlers(
+    target_logger: logging.Logger,
+    resolved_level: int,
+    log_file: Path | None,
+) -> None:
+    target_logger.setLevel(resolved_level)
+    if not target_logger.handlers:
+        stream_handler = logging.StreamHandler()
+        stream_handler.addFilter(RunContextFilter())
+        stream_handler.addFilter(SecretRedactFilter())
+        stream_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        target_logger.addHandler(stream_handler)
+
+    if log_file is not None and not any(
+        isinstance(h, logging.FileHandler) and Path(h.baseFilename) == log_file.resolve()
+        for h in target_logger.handlers
+    ):
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        file_handler.addFilter(RunContextFilter())
+        file_handler.addFilter(SecretRedactFilter())
+        file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        target_logger.addHandler(file_handler)
+
+    target_logger.propagate = False
+
+
+def configure_logging(level: str = "INFO", *, log_file: Path | None = None) -> None:
+    """Configure package and httpx logger formatting with run_id, node name, and redaction."""
+    resolved = getattr(logging, level.upper(), logging.INFO)
+    _attach_handlers(logging.getLogger("talent_scout"), resolved, log_file)
+    _attach_handlers(logging.getLogger("httpx"), resolved, log_file)
 
 
 def set_log_context(*, run_id: str | None = None, node: str | None = None) -> None:

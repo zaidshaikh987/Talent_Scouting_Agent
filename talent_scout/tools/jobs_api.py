@@ -323,6 +323,15 @@ class AdzunaClient:
                         _parse_raw_posting(item, country) for item in items if item.get("id")
                     ]
                     total = int(payload["count"]) if payload.get("count") is not None else None
+                    logger.info(
+                        "Adzuna response country=%s page=%d what=%r where=%r returned=%d total=%s",
+                        country,
+                        page,
+                        what,
+                        where,
+                        len(postings),
+                        total,
+                    )
                     return FetchResult(
                         postings=postings,
                         exhausted=False,

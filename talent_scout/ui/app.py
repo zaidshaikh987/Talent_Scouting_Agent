@@ -12,10 +12,10 @@ from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
-from talent_scout.config import get_settings, validate_runtime_config
+from talent_scout.config import PROJECT_ROOT, get_settings, validate_runtime_config
 from talent_scout.errors import ScoutError
 from talent_scout.graph import build_graph, new_checkpointer
-from talent_scout.logging import get_logger
+from talent_scout.logging import configure_logging, get_logger
 from talent_scout.nodes.brief import render_json, render_markdown
 from talent_scout.schemas import MarketBrief
 from talent_scout.state import new_thread_config
@@ -51,6 +51,10 @@ class ScoutUISession:
         self.checkpointer = checkpointer if checkpointer is not None else new_checkpointer()
         self.store = store if store is not None else InMemoryStore()
         self.config_overrides = dict(config_overrides or {})
+        if not self.config_overrides:
+            configure_logging(
+                get_settings().log_level, log_file=PROJECT_ROOT / "logs" / "scout.log"
+            )
         self.graph = build_graph(checkpointer=self.checkpointer, store=self.store)
         self._thread_to_run: dict[str, str] = {}
         self.last_thread_id: str | None = None

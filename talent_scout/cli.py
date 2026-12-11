@@ -14,7 +14,7 @@ from uuid import uuid4
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
 
-from talent_scout.config import get_settings, validate_runtime_config
+from talent_scout.config import PROJECT_ROOT, get_settings, validate_runtime_config
 from talent_scout.errors import InvalidRequest, ScoutError
 from talent_scout.logging import configure_logging, get_logger, set_log_context
 from talent_scout.nodes.brief import render_markdown
@@ -72,7 +72,7 @@ async def run_agent_async(
     set_log_context(run_id=run_id, node="cli")
     logger = get_logger("cli", run_id=run_id)
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, log_file=PROJECT_ROOT / "logs" / "scout.log")
 
     overrides = dict(config_overrides or {})
     validate_runtime_config(
@@ -154,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.ui:  # pragma: no cover
         from talent_scout.ui.app import build_ui
 
+        configure_logging(get_settings().log_level, log_file=PROJECT_ROOT / "logs" / "scout.log")
         build_ui().launch()
         return 0
 
