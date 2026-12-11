@@ -14,6 +14,7 @@ from talent_scout.config import MAX_BROADEN, SUFFICIENCY_THRESHOLD
 from talent_scout.graph import build_graph, new_checkpointer, route_sufficiency
 from talent_scout.nodes.gather import assess_sufficiency
 from talent_scout.schemas import (
+    BatchLLMOutput,
     ClarityVerdict,
     NormalizedPosting,
     NormalizedSalary,
@@ -89,6 +90,8 @@ class _FakeGraphLLM:
             def invoke(self, _m: Any) -> Any:
                 if schema is ClarityVerdict:
                     return ClarityVerdict(is_clear=True)
+                if schema is BatchLLMOutput:
+                    return BatchLLMOutput()
                 return SearchPlan(
                     title_variants=["Firmware Engineer", "Embedded Engineer"],
                     location="Marfa, Texas",

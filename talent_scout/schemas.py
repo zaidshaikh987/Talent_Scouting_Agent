@@ -207,6 +207,21 @@ class BatchSummary(StrictModel):
     assumptions: list[str] = Field(default_factory=list)
 
 
+class PostingSkills(StrictModel):
+    """Per-posting extracted skills emitted by batch classification."""
+
+    posting_id: str = Field(min_length=1)
+    skills: list[str] = Field(default_factory=list)
+
+
+class BatchLLMOutput(StrictModel):
+    """Structured batch inspection output from LLM before deterministic aggregation."""
+
+    dropped: list[DroppedPosting] = Field(default_factory=list)
+    posting_skills: list[PostingSkills] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+
+
 class MergedAnalysis(StrictModel):
     """Deterministic corpus-level merge of all BatchSummary items."""
 

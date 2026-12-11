@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 import httpx
@@ -9,11 +10,11 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import RetryPolicy
+from langgraph.types import RetryPolicy, Send
 
 from talent_scout import schemas
-from talent_scout.config import MAX_BROADEN
-from talent_scout.nodes.analyze import dispatch_batches
+from talent_scout.config import BATCH_SIZE, MAX_BROADEN, MAX_POSTINGS
+from talent_scout.nodes.analyze import analyze_batch, dispatch_batches, merge_analysis
 from talent_scout.nodes.clarify import approve_plan, assess_clarity, clarify
 from talent_scout.nodes.gather import assess_sufficiency, dedupe_normalize, fetch_postings
 from talent_scout.nodes.intake import intake
@@ -64,6 +65,45 @@ def route_sufficiency(state: ScoutState) -> Literal["broaden", "dispatch_batches
     return "dispatch_batches"
 
 
+def fan_out_batches(state: ScoutState) -> list[Send]:
+    """Emit minimal Send payloads, one per batch of BATCH_SIZE."""
+    postings = list(state.get("postings", []))[:MAX_POSTINGS]
+    plan = state.get("plan")
+    currency = plan.target_currency if plan is not None else "INR"
+    run_id = state.get("run_id", "-")
+    ref_now_iso = datetime.now(UTC).isoformat()
+
+    if not postings:
+        return [
+            Send(
+                "analyze_batch",
+                {
+                    "run_id": run_id,
+                    "batch_index": 0,
+                    "batch_postings": [],
+                    "target_currency": currency,
+                    "reference_now_iso": ref_now_iso,
+                },
+            )
+        ]
+
+    sends: list[Send] = []
+    for idx, start in enumerate(range(0, len(postings), BATCH_SIZE)):
+        sends.append(
+            Send(
+                "analyze_batch",
+                {
+                    "run_id": run_id,
+                    "batch_index": idx,
+                    "batch_postings": postings[start : start + BATCH_SIZE],
+                    "target_currency": currency,
+                    "reference_now_iso": ref_now_iso,
+                },
+            )
+        )
+    return sends
+
+
 def build_graph(
     checkpointer: Any = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
@@ -82,6 +122,8 @@ def build_graph(
     builder.add_node("assess_sufficiency", assess_sufficiency)
     builder.add_node("broaden", broaden)
     builder.add_node("dispatch_batches", dispatch_batches)
+    builder.add_node("analyze_batch", analyze_batch, retry_policy=transient_retry)
+    builder.add_node("merge_analysis", merge_analysis)
 
     builder.add_edge(START, "intake")
     builder.add_edge("intake", "assess_clarity")
@@ -105,6 +147,8 @@ def build_graph(
         {"broaden": "broaden", "dispatch_batches": "dispatch_batches"},
     )
     builder.add_edge("broaden", "fetch_postings")
-    builder.add_edge("dispatch_batches", END)
+    builder.add_conditional_edges("dispatch_batches", fan_out_batches, ["analyze_batch"])
+    builder.add_edge("analyze_batch", "merge_analysis")
+    builder.add_edge("merge_analysis", END)
 
     return builder.compile(checkpointer=saver)
