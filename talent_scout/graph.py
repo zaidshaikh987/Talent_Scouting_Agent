@@ -13,10 +13,11 @@ from langgraph.types import RetryPolicy
 
 from talent_scout import schemas
 from talent_scout.config import MAX_BROADEN
+from talent_scout.nodes.analyze import dispatch_batches
 from talent_scout.nodes.clarify import approve_plan, assess_clarity, clarify
-from talent_scout.nodes.gather import dedupe_normalize, fetch_postings
+from talent_scout.nodes.gather import assess_sufficiency, dedupe_normalize, fetch_postings
 from talent_scout.nodes.intake import intake
-from talent_scout.nodes.plan import plan_search
+from talent_scout.nodes.plan import broaden, plan_search
 from talent_scout.state import ScoutState
 
 _ALLOWED_MSGPACK_MODULES = [("talent_scout.schemas", name) for name in dir(schemas)]
@@ -78,6 +79,9 @@ def build_graph(
     builder.add_node("approve_plan", approve_plan)
     builder.add_node("fetch_postings", fetch_postings, retry_policy=transient_retry)
     builder.add_node("dedupe_normalize", dedupe_normalize)
+    builder.add_node("assess_sufficiency", assess_sufficiency)
+    builder.add_node("broaden", broaden)
+    builder.add_node("dispatch_batches", dispatch_batches)
 
     builder.add_edge(START, "intake")
     builder.add_edge("intake", "assess_clarity")
@@ -94,6 +98,13 @@ def build_graph(
         {"fetch_postings": "fetch_postings", "plan_search": "plan_search"},
     )
     builder.add_edge("fetch_postings", "dedupe_normalize")
-    builder.add_edge("dedupe_normalize", END)
+    builder.add_edge("dedupe_normalize", "assess_sufficiency")
+    builder.add_conditional_edges(
+        "assess_sufficiency",
+        route_sufficiency,
+        {"broaden": "broaden", "dispatch_batches": "dispatch_batches"},
+    )
+    builder.add_edge("broaden", "fetch_postings")
+    builder.add_edge("dispatch_batches", END)
 
     return builder.compile(checkpointer=saver)

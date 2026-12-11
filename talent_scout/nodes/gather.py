@@ -10,9 +10,16 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from talent_scout.config import MAX_BROADEN, SUFFICIENCY_THRESHOLD
 from talent_scout.llm import get_chat_model
 from talent_scout.logging import get_logger, set_log_context
-from talent_scout.schemas import DroppedPosting, NormalizedPosting, RawPosting, SearchPlan
+from talent_scout.schemas import (
+    DroppedPosting,
+    NormalizedPosting,
+    RawPosting,
+    SearchPlan,
+    SufficiencyVerdict,
+)
 from talent_scout.state import ScoutState
 from talent_scout.tools.jobs_api import (
     AdzunaClient,
@@ -185,4 +192,53 @@ def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
         "dropped_records": dropped,
         "assumptions": assumptions,
         "run_notes": [f"dedupe_normalize: kept={len(normalized)}, dropped_dup={len(dropped)}"],
+    }
+
+
+def assess_sufficiency(state: ScoutState) -> dict[str, Any]:
+    """Check whether enough normalized postings were gathered or broadening is needed."""
+    run_id = state.get("run_id", "-")
+    set_log_context(run_id=run_id, node="assess_sufficiency")
+    logger = get_logger("assess_sufficiency", run_id=run_id)
+
+    n_postings = len(state.get("postings", []))
+    attempt = state.get("fetch_attempt", 0)
+    is_sufficient = n_postings >= SUFFICIENCY_THRESHOLD
+    assumptions: list[str] = []
+
+    if is_sufficient:
+        reason = f"Collected {n_postings} postings (>= threshold {SUFFICIENCY_THRESHOLD})."
+        notes = [f"assess_sufficiency: {reason}"]
+    elif attempt < MAX_BROADEN:
+        reason = (
+            f"Collected {n_postings} postings (< threshold {SUFFICIENCY_THRESHOLD}); "
+            f"broadening attempt {attempt + 1}/{MAX_BROADEN}."
+        )
+        notes = [f"assess_sufficiency: {reason}"]
+    else:
+        reason = (
+            f"Thin evidence: collected {n_postings} postings after {MAX_BROADEN} broadening "
+            "attempts; proceeding with available data."
+        )
+        notes = [f"assess_sufficiency: {reason}"]
+        assumptions.append(reason)
+        if n_postings == 0:
+            zero_note = (
+                "assess_sufficiency: thin evidence (0 postings returned); "
+                "default outlook Hard to fill."
+            )
+            notes.append(zero_note)
+            assumptions.append("Zero postings found; market classified as Hard to fill.")
+
+    verdict = SufficiencyVerdict(
+        is_sufficient=is_sufficient,
+        n_postings=n_postings,
+        threshold=SUFFICIENCY_THRESHOLD,
+        reason=reason,
+    )
+    logger.info(reason)
+    return {
+        "sufficiency": verdict,
+        "assumptions": assumptions,
+        "run_notes": notes,
     }
