@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from talent_scout.config import CONFIDENCE_HIGH_MIN, CONFIDENCE_MEDIUM_MIN, SUFFICIENCY_THRESHOLD
+from talent_scout.config import (
+    CONFIDENCE_HIGH_MIN,
+    CONFIDENCE_MEDIUM_MIN,
+    SAMPLES_DIR,
+    SUFFICIENCY_THRESHOLD,
+)
 from talent_scout.llm import get_chat_model, invoke_structured, load_prompt
 from talent_scout.logging import get_logger, set_log_context
 from talent_scout.schemas import (
@@ -272,13 +278,97 @@ def synthesize_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any
     }
 
 
-def render_outputs(state: ScoutState) -> dict[str, Any]:
-    """Render MarketBrief to JSON and Markdown (implemented in P9)."""
-    del state
-    return {}
+def render_json(brief: MarketBrief) -> str:
+    """Render MarketBrief to deterministic formatted JSON."""
+    return brief.model_dump_json(indent=2) + "\n"
+
+
+def render_markdown(brief: MarketBrief) -> str:
+    """Render MarketBrief to deterministic Markdown with spec section order."""
+    lines: list[str] = [
+        f"# Talent Market Scout Brief — {brief.recommendations.title}",
+        "",
+        "## Summary",
+        brief.summary,
+        "",
+        "## Insights",
+    ]
+    for ins in brief.insights:
+        ids_str = ", ".join(ins.posting_ids) if ins.posting_ids else "none"
+        reason_suffix = f" ({ins.confidence_reason})" if ins.confidence_reason else ""
+        lines.append(
+            f"- **[{ins.dimension.upper()} | {ins.confidence}{reason_suffix}]** "
+            f"{ins.text} _(n={ins.n_postings}; posting_ids: {ids_str})_"
+        )
+
+    band = brief.recommendations.salary_band
+    if band.min is not None and band.max is not None:
+        band_str = f"{band.min:,.0f} - {band.max:,.0f} {band.currency}"
+    elif band.min is not None or band.max is not None:
+        val = band.min if band.min is not None else band.max
+        band_str = f"{val:,.0f} {band.currency}"
+    else:
+        band_str = f"Unavailable ({band.currency})"
+
+    skills_str = ", ".join(brief.recommendations.lead_skills) or "Unavailable"
+    rn = brief.run_notes
+    lines.extend(
+        [
+            "",
+            "## Recommendations",
+            f"- **Suggested Title:** {brief.recommendations.title}",
+            f"- **Salary Band:** {band_str}",
+            f"- **Lead Skills:** {skills_str}",
+            "",
+            "## Hiring Outlook",
+            f"**{brief.outlook}** — {brief.outlook_reason}",
+            "",
+            "## Run Notes",
+            f"- **Postings Analysed:** {rn.postings_analysed}",
+            f"- **Retries:** {rn.retries}",
+            f"- **Dropped:** {rn.dropped}",
+            f"- **Questions Asked:** {'; '.join(rn.questions_asked) or 'None'}",
+            f"- **Answers Given:** {'; '.join(rn.answers) or 'None'}",
+            f"- **Assumptions:** {'; '.join(rn.assumptions) or 'None'}",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def write_brief_outputs(brief: MarketBrief, output_dir: Path) -> dict[str, str]:
+    """Write brief.json and brief.md to output_dir and return string paths."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "brief.json"
+    md_path = output_dir / "brief.md"
+    json_path.write_text(render_json(brief), encoding="utf-8")
+    md_path.write_text(render_markdown(brief), encoding="utf-8")
+    return {"json": str(json_path), "markdown": str(md_path)}
+
+
+def render_outputs(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
+    """Render MarketBrief to JSON and Markdown under samples/<run_id>/."""
+    run_id = state.get("run_id", "-")
+    set_log_context(run_id=run_id, node="render_outputs")
+    cfg_dict = config.get("configurable") or {}
+    custom_dir = cfg_dict.get("output_dir")
+    out_dir = Path(str(custom_dir)) if custom_dir else SAMPLES_DIR / run_id
+    paths = write_brief_outputs(state["brief"], out_dir)
+    return {
+        "output_paths": paths,
+        "run_notes": [f"render_outputs: wrote {paths['json']} and {paths['markdown']}"],
+    }
 
 
 def finalize(state: ScoutState) -> dict[str, Any]:
-    """Finalize run summary notes (implemented in P9)."""
-    del state
-    return {}
+    """Finalize run summary notes."""
+    run_id = state.get("run_id", "-")
+    set_log_context(run_id=run_id, node="finalize")
+    logger = get_logger("finalize", run_id=run_id)
+    brief = state["brief"]
+    msg = (
+        f"finalize: completed outlook={brief.outlook} "
+        f"analysed={brief.run_notes.postings_analysed}"
+    )
+    logger.info(msg)
+    return {"run_notes": [msg]}

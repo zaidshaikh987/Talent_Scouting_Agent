@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from talent_scout.graph import build_graph
+from talent_scout.nodes import brief as brief_mod
 from talent_scout.state import new_thread_config
+
+
+@pytest.fixture(autouse=True)
+def _isolate_samples_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep test graph runs from creating sample artifacts inside the repo samples/ folder."""
+    monkeypatch.setattr(brief_mod, "SAMPLES_DIR", tmp_path / "samples")
 
 
 @pytest.fixture
