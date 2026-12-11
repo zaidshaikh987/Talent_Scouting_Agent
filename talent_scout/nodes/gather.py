@@ -1,0 +1,188 @@
+"""Gather nodes: fetch_postings, dedupe_normalize, and assess_sufficiency."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from contextlib import nullcontext
+from typing import Any
+
+from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
+
+from talent_scout.llm import get_chat_model
+from talent_scout.logging import get_logger, set_log_context
+from talent_scout.schemas import DroppedPosting, NormalizedPosting, RawPosting, SearchPlan
+from talent_scout.state import ScoutState
+from talent_scout.tools.jobs_api import (
+    AdzunaClient,
+    bind_jobs_tool,
+    collect_fetch_results,
+    fetch_jobs,
+    use_jobs_client,
+)
+from talent_scout.tools.salary import normalize_posting_salary
+from talent_scout.tools.skills import extract_skills
+
+
+def _norm_text(text: str) -> str:
+    """Normalize whitespace, casing, and trailing slashes for stable fingerprinting."""
+    no_trailing_slash = re.sub(r"/+(?=\s|$)", "", text.lower())
+    return " ".join(no_trailing_slash.split())
+
+
+def _salary_bucket(posting: RawPosting) -> str:
+    s_min = (
+        int(round(posting.salary_min / 5000.0) * 5000) if posting.salary_min is not None else "na"
+    )
+    s_max = (
+        int(round(posting.salary_max / 5000.0) * 5000) if posting.salary_max is not None else "na"
+    )
+    return f"{s_min}-{s_max}"
+
+
+def compute_fingerprint(posting: RawPosting) -> str:
+    """Compute SHA-1 fingerprint from normalized title, company, location, salary, and snippet."""
+    parts = [
+        _norm_text(posting.title),
+        _norm_text(posting.company),
+        _norm_text(posting.location),
+        _salary_bucket(posting),
+        _norm_text(posting.description)[:120],
+    ]
+    return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def _plan_tool_prompt(plan: SearchPlan) -> list[Any]:
+    return [
+        SystemMessage(
+            content=(
+                "You decide which fetch_jobs tool calls to execute for a hiring market search. "
+                "Emit one or more fetch_jobs calls covering the title variants, location, "
+                "country, and recency window."
+            )
+        ),
+        HumanMessage(
+            content=(
+                f"Title variants: {', '.join(plan.title_variants)}\n"
+                f"Location: {plan.location}\n"
+                f"Country: {plan.country}\n"
+                f"Days old: {plan.days_old}\n"
+                f"Target postings: {plan.target_count}"
+            )
+        ),
+    ]
+
+
+async def _run_model_tool_calls(
+    plan: SearchPlan, tool_calls: list[dict[str, Any]]
+) -> list[RawPosting]:
+    """Execute model-emitted fetch_jobs calls, falling back to baseline if none emitted."""
+    calls = [c for c in tool_calls if c.get("name") == "fetch_jobs"]
+    if not calls:
+        calls = [
+            {
+                "name": "fetch_jobs",
+                "args": {
+                    "what": plan.title_variants[0],
+                    "where": plan.location,
+                    "country": plan.country,
+                    "days_old": plan.days_old,
+                    "page": 1,
+                },
+            }
+        ]
+    collected: list[RawPosting] = []
+    for call in calls:
+        args = dict(call.get("args") or {})
+        postings = await fetch_jobs.ainvoke(args)
+        collected.extend(postings)
+    return collected
+
+
+async def fetch_postings(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
+    """Use LLM-bound fetch_jobs tool to fetch raw job postings."""
+    run_id = state.get("run_id", "-")
+    set_log_context(run_id=run_id, node="fetch_postings")
+    logger = get_logger("fetch_postings", run_id=run_id)
+    plan = state["plan"]
+
+    cfg_dict = config.get("configurable") or {}
+    llm = cfg_dict.get("llm") or get_chat_model()
+    bound = bind_jobs_tool(llm)
+    ai_msg = bound.invoke(_plan_tool_prompt(plan))
+    tool_calls = list(getattr(ai_msg, "tool_calls", []) or [])
+
+    injected_client = cfg_dict.get("jobs_client")
+    client_cm = injected_client if injected_client is not None else AdzunaClient()
+    async with client_cm as client, use_jobs_client(client):
+        with collect_fetch_results() as results, nullcontext():
+            collected = await _run_model_tool_calls(plan, tool_calls)
+
+    retries = sum(r.retries for r in results)
+    reasons = [r.reason for r in results if r.exhausted and r.reason]
+    exhausted = any(r.exhausted for r in results)
+    notes = [
+        f"fetch_postings: attempt={state.get('fetch_attempt', 0)} calls={len(tool_calls)} "
+        f"fetched={len(collected)}"
+    ]
+    if reasons:
+        notes.append(f"fetch_postings: partial/degraded fetch — {'; '.join(reasons)}")
+    logger.info(notes[0])
+    return {
+        "raw_postings": collected,
+        "fetch_retries": retries,
+        "api_exhausted": exhausted,
+        "run_notes": notes,
+    }
+
+
+def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
+    """Deduplicate raw postings by fingerprint and normalize salary/skills."""
+    run_id = state.get("run_id", "-")
+    set_log_context(run_id=run_id, node="dedupe_normalize")
+    plan = state.get("plan")
+    target_currency = plan.target_currency if plan else "INR"
+    default_src = "USD" if plan and plan.country == "us" else target_currency
+
+    local_seen = set(state.get("seen_fingerprints", set()))
+    new_fps: set[str] = set()
+    normalized: list[NormalizedPosting] = []
+    dropped: list[DroppedPosting] = []
+    assumptions: list[str] = []
+
+    for raw in state.get("raw_postings", []):
+        fp = compute_fingerprint(raw)
+        if fp in local_seen:
+            dropped.append(DroppedPosting(fingerprint=fp, reason="duplicate"))
+            continue
+        local_seen.add(fp)
+        new_fps.add(fp)
+        salary = normalize_posting_salary(
+            raw, target_currency=target_currency, default_source_currency=default_src
+        )
+        assumptions.extend(salary.assumptions)
+        skills, variants = extract_skills(f"{raw.title}\n{raw.description}")
+        normalized.append(
+            NormalizedPosting(
+                id=raw.id,
+                fingerprint=fp,
+                title=raw.title,
+                company=raw.company,
+                location=raw.location,
+                description=raw.description,
+                created_at=raw.created_at,
+                salary=salary,
+                skills=skills,
+                skill_variants=variants,
+                redirect_url=raw.redirect_url,
+            )
+        )
+
+    return {
+        "postings": normalized,
+        "seen_fingerprints": new_fps,
+        "dropped_records": dropped,
+        "assumptions": assumptions,
+        "run_notes": [f"dedupe_normalize: kept={len(normalized)}, dropped_dup={len(dropped)}"],
+    }

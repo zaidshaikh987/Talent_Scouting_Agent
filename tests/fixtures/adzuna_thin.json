@@ -1,0 +1,29 @@
+{
+  "count": 2,
+  "results": [
+    {
+      "id": "thin-1",
+      "title": "Embedded Firmware Engineer",
+      "company": {"display_name": "Rural Sensors Ltd"},
+      "location": {"display_name": "Marfa, Texas"},
+      "description": "C, C++, RTOS, and SPI/I2C driver development.",
+      "salary_min": 95000,
+      "salary_max": 115000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-05T10:00:00Z",
+      "redirect_url": "https://example.com/thin/1"
+    },
+    {
+      "id": "thin-2",
+      "title": "Hardware Test Engineer",
+      "company": {"display_name": "Desert Telemetry"},
+      "location": {"display_name": "Marfa, Texas"},
+      "description": "Python automated hardware bench testing and oscilloscope validation.",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-01T14:00:00Z",
+      "redirect_url": "https://example.com/thin/2"
+    }
+  ]
+}

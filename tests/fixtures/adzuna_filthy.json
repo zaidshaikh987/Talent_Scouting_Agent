@@ -1,0 +1,77 @@
+{
+  "count": 6,
+  "results": [
+    {
+      "id": "filthy-1",
+      "title": "Senior Backend Engineer",
+      "company": {"display_name": "Acme Tech"},
+      "location": {"display_name": "Austin, Texas"},
+      "description": "Build microservices with Postgres, PostgreSQL, psql, and Kubernetes (k8s). Pay: $60/hr.",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-10T10:00:00Z",
+      "redirect_url": "https://example.com/jobs/1/"
+    },
+    {
+      "id": "filthy-2",
+      "title": "  senior backend engineer ",
+      "company": {"display_name": "Acme Tech"},
+      "location": {"display_name": "Austin, Texas"},
+      "description": "Build microservices with Postgres, PostgreSQL, psql, and Kubernetes (k8s). Pay: $60/hr.",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-10T10:00:00Z",
+      "redirect_url": "https://example.com/jobs/1"
+    },
+    {
+      "id": "filthy-3",
+      "title": "Platform Engineer",
+      "company": {"display_name": "London Fin"},
+      "location": {"display_name": "London, UK"},
+      "description": "Manage AWS and Terraform clusters. Salary £45k per annum.",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-09T09:00:00Z",
+      "redirect_url": "https://example.com/jobs/3"
+    },
+    {
+      "id": "filthy-4",
+      "title": "Software Engineer",
+      "company": {"display_name": "Delta Labs"},
+      "location": {"display_name": "Austin, Texas"},
+      "description": "JavaScript, JS, and React frontend work. Compensation 45,000–60,000 USD.",
+      "salary_min": 45000,
+      "salary_max": 60000,
+      "salary_is_predicted": "1",
+      "created": "2026-12-08T12:00:00Z",
+      "redirect_url": "https://example.com/jobs/4"
+    },
+    {
+      "id": "filthy-5",
+      "title": "URGENT!!! HIRING ROCKSTARS APPLY NOW $$$",
+      "company": {"display_name": "Fast Cash Staffing"},
+      "location": {"display_name": "Remote"},
+      "description": "Click here to make $5000/week from home! Immediate start, no experience required!",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-11T07:00:00Z",
+      "redirect_url": "https://spam.example.com/apply"
+    },
+    {
+      "id": "filthy-6",
+      "title": "Cloud Engineer",
+      "company": {"display_name": "CloudNine"},
+      "location": {"display_name": "Dallas, Texas"},
+      "description": "Maintain Python and Docker services. Salary undisclosed.",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-06T15:00:00Z",
+      "redirect_url": "https://example.com/jobs/6"
+    }
+  ]
+}

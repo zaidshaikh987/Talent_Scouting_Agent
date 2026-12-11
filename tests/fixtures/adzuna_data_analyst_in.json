@@ -1,0 +1,101 @@
+{
+  "count": 25,
+  "results": [
+    {
+      "id": "in-101",
+      "title": "Data Analyst",
+      "company": {"display_name": "Razorpay"},
+      "location": {"display_name": "Bangalore, Karnataka"},
+      "description": "Analyze payments funnels using SQL, Python, PostgreSQL, and Tableau. Build executive dashboards.",
+      "salary_min": 1200000,
+      "salary_max": 1800000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-10T09:00:00Z",
+      "redirect_url": "https://www.adzuna.in/details/101"
+    },
+    {
+      "id": "in-102",
+      "title": "Senior Data Analyst",
+      "company": {"display_name": "Swiggy"},
+      "location": {"display_name": "Bengaluru, India"},
+      "description": "Own marketplace analytics with SQL, Postgres, Looker, and dbt.",
+      "salary_min": 1600000,
+      "salary_max": 2400000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-09T11:30:00Z",
+      "redirect_url": "https://www.adzuna.in/details/102"
+    },
+    {
+      "id": "in-103",
+      "title": "Business Data Analyst",
+      "company": {"display_name": "Flipkart"},
+      "location": {"display_name": "Bangalore, India"},
+      "description": "Drive supply chain KPIs using Python, SQL, Power BI, and Excel.",
+      "salary_min": 1100000,
+      "salary_max": 1600000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-08T08:15:00Z",
+      "redirect_url": "https://www.adzuna.in/details/103"
+    },
+    {
+      "id": "in-104",
+      "title": "Product Data Analyst",
+      "company": {"display_name": "CRED"},
+      "location": {"display_name": "Bengaluru, Karnataka"},
+      "description": "Experimentation and retention analysis using SQL, Python, BigQuery, and Amplitude.",
+      "salary_min": 1500000,
+      "salary_max": 2200000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-07T14:20:00Z",
+      "redirect_url": "https://www.adzuna.in/details/104"
+    },
+    {
+      "id": "in-105",
+      "title": "Data Analyst II",
+      "company": {"display_name": "PhonePe"},
+      "location": {"display_name": "Bangalore"},
+      "description": "SQL, Python, Spark, and Airflow pipeline monitoring and reporting.",
+      "salary_min": 1300000,
+      "salary_max": 1900000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-06T10:00:00Z",
+      "redirect_url": "https://www.adzuna.in/details/105"
+    },
+    {
+      "id": "in-106",
+      "title": "Marketing Data Analyst",
+      "company": {"display_name": "Zomato"},
+      "location": {"display_name": "Bangalore, India"},
+      "description": "Attribution modeling with SQL, Python, Tableau, and Google Analytics.",
+      "salary_min": null,
+      "salary_max": null,
+      "salary_is_predicted": "0",
+      "created": "2026-12-05T16:45:00Z",
+      "redirect_url": "https://www.adzuna.in/details/106"
+    },
+    {
+      "id": "in-107",
+      "title": "Junior Data Analyst",
+      "company": {"display_name": "Meesho"},
+      "location": {"display_name": "Bangalore"},
+      "description": "Report seller metrics with SQL, Excel, and Power BI.",
+      "salary_min": 800000,
+      "salary_max": 1100000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-04T09:30:00Z",
+      "redirect_url": "https://www.adzuna.in/details/107"
+    },
+    {
+      "id": "in-108",
+      "title": "BI & Data Analyst",
+      "company": {"display_name": "Zerodha"},
+      "location": {"display_name": "Bengaluru"},
+      "description": "Build financial datasets using PostgreSQL, Python, and Metabase.",
+      "salary_min": 1400000,
+      "salary_max": 2000000,
+      "salary_is_predicted": "0",
+      "created": "2026-12-03T12:00:00Z",
+      "redirect_url": "https://www.adzuna.in/details/108"
+    }
+  ]
+}
