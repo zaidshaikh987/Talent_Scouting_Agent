@@ -238,3 +238,47 @@ def test_cli_main_boundary_errors_return_nonzero(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("ADZUNA_APP_KEY", "test-key")
     assert cli_main(["--role", "   ", "--location", "Bangalore"]) == 1
     assert cli_main(["--request-json", "not-json"]) == 1
+
+
+async def test_tp11_5_ui_handles_none_inputs_from_gradio(respx_mock: respx.MockRouter) -> None:
+    """Hidden or cleared Gradio Textbox/Dropdown components pass None; handle cleanly."""
+    respx_mock.get(url__regex=r"https://api\.adzuna\.com/v1/api/jobs/us/search/\d+").mock(
+        return_value=httpx.Response(200, json={"count": 0, "results": []})
+    )
+    session = ScoutUISession(
+        config_overrides={
+            "llm": _UIFakeLLM(unclear_first=True),
+            "jobs_client": AdzunaClient(app_id="id", app_key="key"),
+        }
+    )
+
+    v1 = await session.start_run(
+        "Engineer",
+        "Texas",
+        seniority=None,  # type: ignore[arg-type]
+        work_mode=None,  # type: ignore[arg-type]
+        currency=None,  # type: ignore[arg-type]
+    )
+    assert v1.show_clarify_form is True
+    assert len(v1.clarify_questions) == 2
+
+    # Gradio 6 sends None for the hidden 3rd answer box when only 2 questions are shown.
+    v2 = await session.submit_clarifications(
+        v1.thread_id,
+        "Software Engineering",
+        "Austin, Texas",
+        None,  # type: ignore[arg-type]
+    )
+    assert v2.error_message == ""
+    assert v2.show_plan_form is True
+
+    v3 = await session.submit_plan_decision(
+        v2.thread_id,
+        approved=True,
+        edited_plan_json=None,  # type: ignore[arg-type]
+    )
+    assert v3.error_message == ""
+    assert v3.brief_markdown.startswith("# Talent Market Scout Brief")
+
+    restored = session.restore_run(None)  # type: ignore[arg-type]
+    assert restored.thread_id == v1.thread_id

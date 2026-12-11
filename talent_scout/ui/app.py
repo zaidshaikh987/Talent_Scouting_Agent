@@ -115,6 +115,11 @@ class ScoutUISession:
             status_message=f"Run {run_id} ready.",
         )
 
+    @staticmethod
+    def _clean_text(value: str | None) -> str:
+        """Coerce Gradio None values to trimmed strings."""
+        return (value or "").strip()
+
     def _error_view(self, thread_id: str, run_id: str, exc: Exception) -> UIViewState:
         logger = get_logger("ui", run_id=run_id)
         logger.error("UI boundary error: %s", exc)
@@ -127,11 +132,11 @@ class ScoutUISession:
 
     async def start_run(
         self,
-        role: str,
-        location: str,
-        seniority: str = "",
-        work_mode: str = "",
-        currency: str = "",
+        role: str | None,
+        location: str | None,
+        seniority: str | None = "",
+        work_mode: str | None = "",
+        currency: str | None = "",
     ) -> UIViewState:
         """Start a new graph run until pause, completion, or error."""
         thread_id = str(uuid4())
@@ -140,13 +145,18 @@ class ScoutUISession:
         self.last_thread_id = thread_id
         try:
             self._validate_keys_if_live()
-            raw_input: dict[str, Any] = {"role": role, "location": location}
-            if seniority.strip():
-                raw_input["seniority"] = seniority.strip()
-            if work_mode.strip():
-                raw_input["work_mode"] = work_mode.strip()
-            if currency.strip():
-                raw_input["currency"] = currency.strip()
+            raw_input: dict[str, Any] = {
+                "role": self._clean_text(role),
+                "location": self._clean_text(location),
+            }
+            for field, raw_val in (
+                ("seniority", seniority),
+                ("work_mode", work_mode),
+                ("currency", currency),
+            ):
+                cleaned = self._clean_text(raw_val)
+                if cleaned:
+                    raw_input[field] = cleaned
 
             state = await self.graph.ainvoke(
                 {"run_id": run_id, "raw_input": raw_input},
@@ -158,13 +168,19 @@ class ScoutUISession:
             return self._error_view(thread_id, run_id, exc)
 
     async def submit_clarifications(
-        self, thread_id: str, ans1: str, ans2: str = "", ans3: str = ""
+        self,
+        thread_id: str | None,
+        ans1: str | None,
+        ans2: str | None = "",
+        ans3: str | None = "",
     ) -> UIViewState:
         """Resume a paused clarify run on the same thread_id."""
-        tid = thread_id.strip()
+        tid = self._clean_text(thread_id)
         run_id = self._thread_to_run.get(tid, tid or "-")
         try:
-            answers = [a.strip() for a in (ans1, ans2, ans3) if a.strip()]
+            answers = [
+                cleaned for cleaned in (self._clean_text(a) for a in (ans1, ans2, ans3)) if cleaned
+            ]
             state = await self.graph.ainvoke(
                 Command(resume={"answers": answers}),
                 config=self._run_config(tid),
@@ -175,15 +191,19 @@ class ScoutUISession:
             return self._error_view(tid, run_id, exc)
 
     async def submit_plan_decision(
-        self, thread_id: str, approved: bool, edited_plan_json: str = ""
+        self,
+        thread_id: str | None,
+        approved: bool,
+        edited_plan_json: str | None = "",
     ) -> UIViewState:
         """Resume a paused plan_approval run on the same thread_id."""
-        tid = thread_id.strip()
+        tid = self._clean_text(thread_id)
         run_id = self._thread_to_run.get(tid, tid or "-")
         try:
             payload: dict[str, Any] = {"approved": approved}
-            if not approved and edited_plan_json.strip():
-                payload["edited_plan"] = json.loads(edited_plan_json)
+            cleaned_plan = self._clean_text(edited_plan_json)
+            if not approved and cleaned_plan:
+                payload["edited_plan"] = json.loads(cleaned_plan)
             state = await self.graph.ainvoke(
                 Command(resume=payload),
                 config=self._run_config(tid),
@@ -193,9 +213,9 @@ class ScoutUISession:
         except (ScoutError, Exception) as exc:
             return self._error_view(tid, run_id, exc)
 
-    def restore_run(self, thread_id: str = "") -> UIViewState:
+    def restore_run(self, thread_id: str | None = "") -> UIViewState:
         """Restore a paused or completed run after browser reload."""
-        tid = thread_id.strip() or self.last_thread_id or ""
+        tid = self._clean_text(thread_id) or self.last_thread_id or ""
         if not tid:
             return UIViewState(status_message="Ready for a new talent market search.")
         run_id = self._thread_to_run.get(tid, tid)
