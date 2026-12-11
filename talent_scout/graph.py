@@ -15,6 +15,7 @@ from langgraph.types import RetryPolicy, Send
 from talent_scout import schemas
 from talent_scout.config import BATCH_SIZE, MAX_BROADEN, MAX_POSTINGS
 from talent_scout.nodes.analyze import analyze_batch, dispatch_batches, merge_analysis
+from talent_scout.nodes.brief import finalize, render_outputs, synthesize_brief
 from talent_scout.nodes.clarify import approve_plan, assess_clarity, clarify
 from talent_scout.nodes.gather import assess_sufficiency, dedupe_normalize, fetch_postings
 from talent_scout.nodes.intake import intake
@@ -124,6 +125,9 @@ def build_graph(
     builder.add_node("dispatch_batches", dispatch_batches)
     builder.add_node("analyze_batch", analyze_batch, retry_policy=transient_retry)
     builder.add_node("merge_analysis", merge_analysis)
+    builder.add_node("synthesize_brief", synthesize_brief, retry_policy=transient_retry)
+    builder.add_node("render_outputs", render_outputs)
+    builder.add_node("finalize", finalize)
 
     builder.add_edge(START, "intake")
     builder.add_edge("intake", "assess_clarity")
@@ -149,6 +153,9 @@ def build_graph(
     builder.add_edge("broaden", "fetch_postings")
     builder.add_conditional_edges("dispatch_batches", fan_out_batches, ["analyze_batch"])
     builder.add_edge("analyze_batch", "merge_analysis")
-    builder.add_edge("merge_analysis", END)
+    builder.add_edge("merge_analysis", "synthesize_brief")
+    builder.add_edge("synthesize_brief", "render_outputs")
+    builder.add_edge("render_outputs", "finalize")
+    builder.add_edge("finalize", END)
 
     return builder.compile(checkpointer=saver)

@@ -287,6 +287,16 @@ class RunNotes(StrictModel):
     dropped: int = Field(default=0, ge=0)
 
 
+class BriefDraft(StrictModel):
+    """Structured brief content synthesized by LLM before deterministic run_notes attachment."""
+
+    summary: str = Field(min_length=1)
+    insights: list[Insight] = Field(default_factory=list)
+    recommendations: Recommendations
+    outlook: OutlookLevel
+    outlook_reason: str = Field(min_length=1)
+
+
 class MarketBrief(StrictModel):
     """Final structured market brief."""
 

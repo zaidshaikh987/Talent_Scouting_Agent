@@ -60,6 +60,7 @@ def invoke_structured(
     messages: Sequence[BaseMessage],
     *,
     fallback_fn: Callable[[], SchemaT] | None = None,
+    post_validate: Callable[[SchemaT], SchemaT] | None = None,
     run_id: str = "-",
     node: str = "llm",
 ) -> tuple[SchemaT, int]:
@@ -70,7 +71,8 @@ def invoke_structured(
 
     try:
         first_raw = runnable.invoke(list(messages))
-        return _validate_schema_output(schema, first_raw), retries
+        parsed = _validate_schema_output(schema, first_raw)
+        return (post_validate(parsed) if post_validate is not None else parsed), retries
     except (ValidationError, ValueError, TypeError, OutputParserException) as first_err:
         retries = 1
         logger.warning(
@@ -85,7 +87,10 @@ def invoke_structured(
         )
         try:
             repaired_raw = runnable.invoke([*messages, repair_msg])
-            return _validate_schema_output(schema, repaired_raw), retries
+            parsed_repaired = _validate_schema_output(schema, repaired_raw)
+            return (
+                post_validate(parsed_repaired) if post_validate is not None else parsed_repaired
+            ), retries
         except (ValidationError, ValueError, TypeError, OutputParserException) as second_err:
             logger.error("Repair attempt failed for %s: %s", schema.__name__, second_err)
             if fallback_fn is not None:
