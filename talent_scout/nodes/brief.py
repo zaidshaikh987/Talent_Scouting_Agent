@@ -88,7 +88,7 @@ def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalys
             )
         fixed_insights.append(_clamp_insight(ins))
 
-    outlook: OutlookLevel = "Hard to fill" if merged.total_postings == 0 else draft.outlook
+    outlook: OutlookLevel = "Hard to fill" if merged.total_postings <= 3 else draft.outlook
     rec = draft.recommendations
     if merged.compensation.n_disclosed == 0:
         rec = rec.model_copy(

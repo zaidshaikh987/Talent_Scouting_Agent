@@ -10,7 +10,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from talent_scout.config import MAX_BROADEN, SUFFICIENCY_THRESHOLD
+from talent_scout.config import MAX_BROADEN, MAX_POSTINGS, SUFFICIENCY_THRESHOLD
 from talent_scout.llm import get_chat_model
 from talent_scout.logging import get_logger, set_log_context
 from talent_scout.schemas import (
@@ -186,12 +186,18 @@ def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
             )
         )
 
+    notes = [f"dedupe_normalize: kept={len(normalized)}, dropped_dup={len(dropped)}"]
+    if len(normalized) > MAX_POSTINGS:
+        cap_msg = f"Capped postings at MAX_POSTINGS={MAX_POSTINGS} sorted newest-first."
+        notes.append(f"dedupe_normalize: {cap_msg}")
+        assumptions.append(cap_msg)
+
     return {
         "postings": normalized,
         "seen_fingerprints": new_fps,
         "dropped_records": dropped,
         "assumptions": assumptions,
-        "run_notes": [f"dedupe_normalize: kept={len(normalized)}, dropped_dup={len(dropped)}"],
+        "run_notes": notes,
     }
 
 
