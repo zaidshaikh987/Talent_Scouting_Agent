@@ -1,0 +1,98 @@
+"""Prompt loading, chat model factory, and structured output with single-retry repair."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from functools import lru_cache
+from typing import Any, TypeVar
+
+from langchain_core.exceptions import OutputParserException
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import BaseMessage, HumanMessage
+from pydantic import BaseModel, ValidationError
+
+from talent_scout.config import PROMPTS_DIR, Settings, get_settings, validate_runtime_config
+from talent_scout.errors import ConfigError, MalformedOutput
+from talent_scout.logging import get_logger
+
+SchemaT = TypeVar("SchemaT", bound=BaseModel)
+
+
+@lru_cache(maxsize=16)
+def load_prompt(filename: str) -> str:
+    """Load a versioned prompt markdown file from prompts/."""
+    path = PROMPTS_DIR / filename
+    return path.read_text(encoding="utf-8")
+
+
+def get_chat_model(settings: Settings | None = None) -> BaseChatModel:
+    """Instantiate the configured chat model, failing closed if API key is missing."""
+    cfg = settings or get_settings()
+    validate_runtime_config(cfg, require_llm=True, require_jobs_api=False)
+    api_key = cfg.resolve_llm_api_key()
+    provider = cfg.llm_provider
+
+    if provider == "anthropic":
+        from langchain_anthropic import ChatAnthropic
+
+        return ChatAnthropic(model=cfg.llm_model, api_key=api_key, temperature=0)  # type: ignore[call-arg, arg-type]
+    if provider == "openai":
+        from langchain_openai import ChatOpenAI
+
+        return ChatOpenAI(model=cfg.llm_model, api_key=api_key, temperature=0)  # type: ignore[arg-type]
+    if provider in ("google", "gemini"):
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        return ChatGoogleGenerativeAI(model=cfg.llm_model, google_api_key=api_key, temperature=0)
+    raise ConfigError(f"Unsupported LLM provider: {provider}", node="llm")
+
+
+def _validate_schema_output(schema: type[SchemaT], raw_output: Any) -> SchemaT:
+    """Validate structured model output strictly against the Pydantic contract."""
+    if isinstance(raw_output, BaseModel):
+        return schema.model_validate(raw_output.model_dump())
+    return schema.model_validate(raw_output)
+
+
+def invoke_structured(
+    llm: Any,
+    schema: type[SchemaT],
+    messages: Sequence[BaseMessage],
+    *,
+    fallback_fn: Callable[[], SchemaT] | None = None,
+    run_id: str = "-",
+    node: str = "llm",
+) -> tuple[SchemaT, int]:
+    """Invoke structured output with json_schema, 1 repair attempt, and optional fallback."""
+    logger = get_logger(node, run_id=run_id)
+    runnable = llm.with_structured_output(schema, method="json_schema")
+    retries = 0
+
+    try:
+        first_raw = runnable.invoke(list(messages))
+        return _validate_schema_output(schema, first_raw), retries
+    except (ValidationError, ValueError, TypeError, OutputParserException) as first_err:
+        retries = 1
+        logger.warning(
+            "Structured output validation failed; running 1 repair attempt: %s", first_err
+        )
+        repair_msg = HumanMessage(
+            content=(
+                "Your previous structured response failed schema validation with error:\n"
+                f"{first_err}\n"
+                "Repair your response so it satisfies every constraint of the schema."
+            )
+        )
+        try:
+            repaired_raw = runnable.invoke([*messages, repair_msg])
+            return _validate_schema_output(schema, repaired_raw), retries
+        except (ValidationError, ValueError, TypeError, OutputParserException) as second_err:
+            logger.error("Repair attempt failed for %s: %s", schema.__name__, second_err)
+            if fallback_fn is not None:
+                return fallback_fn(), retries
+            raise MalformedOutput(
+                f"Structured output failed validation after repair for {schema.__name__}: "
+                f"{second_err}",
+                run_id=run_id,
+                node=node,
+            ) from second_err
