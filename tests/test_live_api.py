@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
+from talent_scout.config import get_settings
 from talent_scout.tools.jobs_api import AdzunaClient
 
 
 @pytest.mark.live
 async def test_live_adzuna_fetch_page() -> None:
-    app_id = os.getenv("ADZUNA_APP_ID", "").strip()
-    app_key = os.getenv("ADZUNA_APP_KEY", "").strip()
+    settings = get_settings()
+    app_id = settings.adzuna_app_id.strip()
+    app_key = settings.adzuna_app_key.strip()
     if not app_id or not app_key:
         pytest.skip("ADZUNA_APP_ID / ADZUNA_APP_KEY not set in environment")
 

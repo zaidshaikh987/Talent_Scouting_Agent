@@ -12,9 +12,27 @@ from talent_scout.state import new_thread_config
 
 
 @pytest.fixture(autouse=True)
-def _isolate_samples_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep test graph runs from creating sample artifacts inside the repo samples/ folder."""
+def _isolate_samples_dir(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep offline tests isolated from repo samples/ and local .env credentials."""
     monkeypatch.setattr(brief_mod, "SAMPLES_DIR", tmp_path / "samples")
+    if request.node.get_closest_marker("live") is None:
+        monkeypatch.chdir(tmp_path)
+        for key in (
+            "LLM_PROVIDER",
+            "LLM_MODEL",
+            "LLM_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "GEMINI_API_KEY",
+            "GOOGLE_API_KEY",
+            "ADZUNA_APP_ID",
+            "ADZUNA_APP_KEY",
+        ):
+            monkeypatch.delenv(key, raising=False)
 
 
 @pytest.fixture

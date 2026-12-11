@@ -43,7 +43,7 @@ def get_chat_model(settings: Settings | None = None) -> BaseChatModel:
     if provider in ("google", "gemini"):
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        return ChatGoogleGenerativeAI(model=cfg.llm_model, google_api_key=api_key, temperature=0)
+        return ChatGoogleGenerativeAI(model=cfg.llm_model, google_api_key=api_key)
     raise ConfigError(f"Unsupported LLM provider: {provider}", node="llm")
 
 

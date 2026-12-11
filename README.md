@@ -59,9 +59,9 @@ make live-test
 
 ## Sample Runs
 
-Committed sample outputs are included under `samples/`:
-- [`samples/clear/`](samples/clear/): `"Data Analyst, Bangalore"` — skips clarification pause (`questions.md` shows 0 clarifying questions), processes 26 postings, and produces [`brief.json`](samples/clear/brief.json) and [`brief.md`](samples/clear/brief.md).
-- [`samples/ambiguous/`](samples/ambiguous/): `"Engineer, Texas"` — triggers Pause 1 (`questions.md` records the exact clarifying questions asked and answers supplied), resolves to `"Software Engineer"` in `"Austin, Texas"`, and produces [`brief.json`](samples/ambiguous/brief.json) and [`brief.md`](samples/ambiguous/brief.md).
+Committed live sample outputs (generated against the Adzuna API and Gemini 3.5 Flash) are included under `samples/`:
+- [`samples/clear/`](samples/clear/): `"Data Analyst, Bangalore"` — skips clarification pause (`questions.md` shows 0 clarifying questions), fetches and deduplicates 159 real Adzuna postings across 4 parallel `Send` batches, and produces [`brief.json`](samples/clear/brief.json) and [`brief.md`](samples/clear/brief.md).
+- [`samples/ambiguous/`](samples/ambiguous/): `"Engineer, Texas"` — triggers Pause 1 (`questions.md` records the 3 clarifying questions asked and answers supplied), resolves to `"Software Engineer"` in `"Austin, Texas"`, analyzes 171 real Adzuna postings across 5 parallel `Send` batches, and produces [`brief.json`](samples/ambiguous/brief.json) and [`brief.md`](samples/ambiguous/brief.md).
 
 ## Documentation
 

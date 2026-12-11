@@ -4,7 +4,7 @@
 
 Copy `.env.example` to `.env` and populate:
 - `LLM_PROVIDER`: `anthropic` (default), `openai`, or `google`
-- `LLM_MODEL`: e.g. `claude-sonnet-4-5`, `gpt-4o-mini`, or `gemini-2.5-flash`
+- `LLM_MODEL`: e.g. `claude-sonnet-4-5`, `gpt-4o-mini`, or `gemini-3.5-flash`
 - `LLM_API_KEY` (or provider-specific `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY`)
 - `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`
 
