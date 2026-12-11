@@ -1,0 +1,54 @@
+[project]
+name = "talent-scout"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "samples", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "D", "ASYNC", "RUF"]
+ignore = ["D203", "D213", "D400", "D401", "D415", "D105", "D107", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "E501"]
+"prompts/*" = ["D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["talent_scout"]
+ignore_missing_imports = true
+disallow_untyped_defs = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --cov=talent_scout --cov-report=term-missing --cov-fail-under=80"
+markers = [
+  "live: hits the real jobs API",
+  "graph: graph-level integration",
+  "resilience: edge case matrix",
+]
+filterwarnings = ["error::DeprecationWarning"]
+
+[tool.coverage.run]
+branch = true
+source = ["talent_scout"]
+omit = ["tests/*", "*/samples/*"]
+
+[tool.coverage.report]
+fail_under = 80
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
