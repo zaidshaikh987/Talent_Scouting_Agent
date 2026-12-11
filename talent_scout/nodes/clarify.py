@@ -12,7 +12,7 @@ from langgraph.types import interrupt
 
 from talent_scout.llm import get_chat_model, invoke_structured, load_prompt
 from talent_scout.logging import get_logger, set_log_context
-from talent_scout.schemas import QA, ClarityVerdict, HiringRequest
+from talent_scout.schemas import QA, ClarityVerdict, HiringRequest, PlanDecision, SearchPlan
 from talent_scout.state import ScoutState
 from talent_scout.tools.jobs_api import infer_country
 
@@ -231,6 +231,7 @@ def _handle_vague_reask(
     _emit_pre_interrupt_once(run_id, 2, reask, on_pre_interrupt)
     payload_2 = interrupt(
         {
+            "pause_type": "clarify",
             "questions": reask,
             "ambiguity": "Initial clarification answer was vague; one follow-up permitted.",
             "asked_at": datetime.now(UTC).isoformat(),
@@ -278,6 +279,7 @@ def clarify(
     _emit_pre_interrupt_once(run_id, 1, questions, on_pre_interrupt)
     payload_1 = interrupt(
         {
+            "pause_type": "clarify",
             "questions": questions,
             "ambiguity": ambiguity,
             "asked_at": datetime.now(UTC).isoformat(),
@@ -308,4 +310,57 @@ def clarify(
         "request": updated_req,
         "assumptions": assumptions,
         "run_notes": notes,
+    }
+
+
+def _parse_plan_decision(payload: Any, current_plan: SearchPlan) -> PlanDecision:
+    """Normalize interrupt resume payload at approve_plan into a PlanDecision."""
+    if payload is True:
+        return PlanDecision(approved=True)
+    if isinstance(payload, dict):
+        if payload.get("action") == "approve":
+            return PlanDecision(approved=True, comment=str(payload.get("comment") or ""))
+        edited_raw = payload.get("edited_plan")
+        edited_plan: SearchPlan | None = None
+        if isinstance(edited_raw, SearchPlan):
+            edited_plan = edited_raw
+        elif isinstance(edited_raw, dict):
+            merged = {**current_plan.model_dump(), **edited_raw}
+            edited_plan = SearchPlan.model_validate(merged)
+        return PlanDecision(
+            approved=bool(payload.get("approved", edited_plan is None)),
+            edited_plan=edited_plan,
+            comment=str(payload.get("comment") or ""),
+        )
+    return PlanDecision(approved=False, comment=str(payload or ""))
+
+
+def approve_plan(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
+    """Pause via interrupt() so the user can approve or edit the SearchPlan."""
+    del config
+    run_id = state.get("run_id", "-")
+    set_log_context(run_id=run_id, node="approve_plan")
+    plan = state["plan"]
+
+    payload = interrupt(
+        {
+            "pause_type": "plan_approval",
+            "plan": plan.model_dump(),
+            "instructions": "Approve the search plan or supply edited_plan fields.",
+        }
+    )
+    decision = _parse_plan_decision(payload, plan)
+    if decision.approved and decision.edited_plan is None:
+        return {"plan_approved": True, "run_notes": ["approve_plan: plan approved by user"]}
+
+    updated_plan = decision.edited_plan if decision.edited_plan is not None else plan
+    note = (
+        f"approve_plan: edits requested ({decision.comment})"
+        if decision.comment
+        else "approve_plan: user supplied edited plan; re-entering plan_search"
+    )
+    return {
+        "plan": updated_plan,
+        "plan_approved": False,
+        "run_notes": [note],
     }

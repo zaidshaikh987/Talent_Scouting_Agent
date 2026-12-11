@@ -14,7 +14,7 @@ from talent_scout.graph import build_graph, route_clarity
 from talent_scout.nodes import clarify as clarify_mod
 from talent_scout.nodes.clarify import _extract_answers, _is_vague_response, clarify
 from talent_scout.nodes.intake import intake
-from talent_scout.schemas import ClarityVerdict, HiringRequest
+from talent_scout.schemas import ClarityVerdict, HiringRequest, SearchPlan
 from talent_scout.state import new_thread_config
 from talent_scout.tools.jobs_api import infer_country, infer_currency_for_country
 
@@ -41,9 +41,19 @@ class FakeChatModel:
         self.method_seen: str | None = None
 
     def with_structured_output(
-        self, _schema: type[BaseModel], *, method: str = "json_schema"
+        self, schema: type[BaseModel], *, method: str = "json_schema"
     ) -> _FakeStructuredModel:
         self.method_seen = method
+        if schema is SearchPlan:
+            return _FakeStructuredModel(
+                [
+                    SearchPlan(
+                        title_variants=["Data Analyst", "BI Analyst"],
+                        location="Bangalore",
+                        country="in",
+                    )
+                ]
+            )
         return _FakeStructuredModel(self._responses)
 
 
@@ -58,7 +68,9 @@ def test_tp2_1_clear_request_skips_pause() -> None:
         config=cfg,  # type: ignore[arg-type]
     )
     assert route_clarity(result) == "plan_search"
-    assert "__interrupt__" not in result
+    # Clarify pause did not fire; graph proceeded cleanly to plan_search -> approve_plan pause.
+    assert result.get("clarifications", []) == []
+    assert result["__interrupt__"][0].value["pause_type"] == "plan_approval"
     assert result["request"].country == "in"
     assert llm.method_seen == "json_schema"
 
@@ -121,7 +133,7 @@ def test_tp2_4_resume_continues_past_node_and_records_clarifications() -> None:
         Command(resume={"answers": ["Software Engineering", "Austin, Texas"]}),
         config=cfg,  # type: ignore[arg-type]
     )
-    assert "__interrupt__" not in resumed
+    assert resumed["__interrupt__"][0].value["pause_type"] == "plan_approval"
     assert len(resumed["clarifications"]) == 2
     assert resumed["clarifications"][0].answer == "Software Engineering"
     assert "software" in resumed["request"].role.lower()
@@ -159,7 +171,7 @@ def test_tp2_5_pre_interrupt_side_effect_runs_once_after_resume(
         Command(resume={"answers": ["Software Engineer"]}),
         config=cfg,  # type: ignore[arg-type]
     )
-    assert "__interrupt__" not in resumed
+    assert resumed["__interrupt__"][0].value["pause_type"] == "plan_approval"
     assert len(effect_calls) == 1
 
 
@@ -190,7 +202,7 @@ def test_tp2_6_vague_answer_reasks_once_then_records_assumption() -> None:
         Command(resume={"answers": ["whatever works"]}),
         config=cfg,  # type: ignore[arg-type]
     )
-    assert "__interrupt__" not in finished
+    assert finished["__interrupt__"][0].value["pause_type"] == "plan_approval"
     assert any("assumption" in note.lower() for note in finished["run_notes"])
     assert len(finished["assumptions"]) >= 1
 
@@ -314,7 +326,7 @@ def test_clarify_follow_up_resolves_and_updates_seniority_work_mode() -> None:
         Command(resume={"answers": ["Software Engineering"]}),
         config=cfg,  # type: ignore[arg-type]
     )
-    assert "__interrupt__" not in resumed
+    assert resumed["__interrupt__"][0].value["pause_type"] == "plan_approval"
     assert "software" in resumed["request"].role.lower()
 
 
