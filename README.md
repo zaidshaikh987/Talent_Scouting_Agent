@@ -59,17 +59,19 @@ make live-test
 
 ## Sample Runs
 
-Committed live sample outputs (generated against the Adzuna API and Gemini 3.5 Flash) are included under `samples/`:
-- [`samples/clear/`](samples/clear/): `"Data Analyst, Bangalore"` — skips clarification pause (`questions.md` shows 0 clarifying questions), fetches and deduplicates 159 real Adzuna postings across 4 parallel `Send` batches, and produces [`brief.json`](samples/clear/brief.json) and [`brief.md`](samples/clear/brief.md).
-- [`samples/ambiguous/`](samples/ambiguous/): `"Engineer, Texas"` — triggers Pause 1 (`questions.md` records the 3 clarifying questions asked and answers supplied), resolves to `"Software Engineer"` in `"Austin, Texas"`, analyzes 171 real Adzuna postings across 5 parallel `Send` batches, and produces [`brief.json`](samples/ambiguous/brief.json) and [`brief.md`](samples/ambiguous/brief.md).
+Committed live sample outputs (generated against the live Adzuna API and structured-output LLM pipeline) are included under `samples/`:
+- [`samples/clear/`](samples/clear/): `"Data Analyst, Bangalore"` — skips clarification pause (`questions.md` shows `None`), fetches and deduplicates 123 real Adzuna postings across 4 parallel `Send` batches, and produces [`brief.json`](samples/clear/brief.json) and [`brief.md`](samples/clear/brief.md).
+- [`samples/ambiguous/`](samples/ambiguous/): `"Engineer, Texas"` — triggers Pause 1 (`questions.md` records the 2 clarifying questions asked and answers supplied), resolves to `"Software Engineer"` in `"Austin, Texas"`, analyzes 162 real Adzuna postings across 5 parallel `Send` batches, and produces [`brief.json`](samples/ambiguous/brief.json) and [`brief.md`](samples/ambiguous/brief.md).
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Layer rules, node register, invariants, and ADRs
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Layer rules, node register, and invariants
+- [`docs/STATE.md`](docs/STATE.md) — Field-by-field `ScoutState` schema, writers, readers, and reducer invariants
+- [`docs/COMPONENTS.md`](docs/COMPONENTS.md) — Module map with single-responsibility boundaries and line counts
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — Architectural decision records (`ADR-01` through `ADR-11`)
 - [`docs/WRITEUP.md`](docs/WRITEUP.md) — 1-page design rationale, HITL, honest failure modes, and roadmap
-- [`docs/RESILIENCE.md`](docs/RESILIENCE.md) — 10-case edge case matrix results
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — Autonomous decision log
-- [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) — 2–3 minute walkthrough script
+- [`docs/RESILIENCE.md`](docs/RESILIENCE.md) — 13-row offline & live Gate J resilience matrix results
+- [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) — Timed 2:45–2:55 walkthrough script
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md) — Operations and troubleshooting guide
 
 ## Known Limitations
