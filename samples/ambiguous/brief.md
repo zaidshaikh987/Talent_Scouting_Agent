@@ -1,25 +1,33 @@
 # Talent Market Scout Brief — Software Engineer
 
 ## Summary
-Software engineering demand in Austin, Texas remains robust with 171 active postings, including 71 new roles added in the last 7 days across top employers like Charles Schwab and Elastic. Pay transparency is moderate with 33 roles disclosing salary, reflecting a median annual benchmark of $165,000 USD. Technical skill requirements heavily prioritize Artificial Intelligence, Full-Stack engineering, and Java core expertise.
+The Austin market for Software Engineers shows robust demand with 162 total postings and 78 added in the last 7 days, led by active hiring from top employers like Charles Schwab and Elastic. Pay transparency is low, with a disclosure share of 21.6%, while top skill demand is concentrated in AI and Full-Stack development.
 
 ## Insights
-- **[DEMAND | High]** Hiring volume for software engineering roles in Austin is high with 171 total active postings, 71 of which were posted in the past week led by employers like Charles Schwab and Elastic. _(n=171; posting_ids: 5999925920, 5999922657, 5999906419, 5999904180, 5999860006)_
-- **[COMPENSATION | High]** Disclosed salary statistics across 33 postings indicate a median annual salary of $165,000 USD, with an interquartile range of $150,000 to $192,400 USD. _(n=33; posting_ids: 5999562186, 5999513682, 5999416543, 5999247402, 5998975588)_
-- **[SKILLS | High]** Artificial intelligence (31 postings) and full-stack development (25 postings) emerge as top specialized skill requirements alongside baseline software engineering proficiency. _(n=31; posting_ids: 5998967840, 5998555187, 5998545109, 5998267184, 5998111919)_
+High — strong, consistent evidence across many postings; safe to share
+Medium — partial or mixed evidence; share with a caveat
+Low — thin evidence; directional only
+
+- **[DEMAND | High]** Demand for Software Engineers in Austin is strong, with 162 total relevant postings and 78 posted in the last 7 days. Top employers include Charles Schwab (12) and Elastic (12). _(n=162; posting_ids: 6000759450, 6000567834, 6000450672, 6000390924, 6000301951, 5999915980, 5999906419, 5999906028, 5999904180, 5999648599 +152 more)_
+- **[COMPENSATION | High]** Annual compensation analysis reveals a median salary of 162200.0 USD and a middle 50% range (p25 to p75) of 116250.0 to 182500.0 USD. Pay disclosure share is 21.6% (35/162). _(n=35; posting_ids: 6000567834, 6000450672, 5999562186, 5999249390, 5999247465, 5999247249, 5997954687, 5997954689, 5997015107, 5996272974 +25 more)_
+- **[SKILLS | High]** The primary skill demand for this role is centered around AI and Full-Stack, each appearing in 53 postings. _(n=88; posting_ids: 6000759450, 5999906419, 5999562186, 5999247465, 5998545109, 5998070580, 5997954687, 5996272974, 5996272946, 5996259291 +78 more)_
 
 ## Recommendations
 - **Suggested Title:** Software Engineer
-- **Salary Band:** 150,000 - 192,400 USD
-- **Lead Skills:** software engineering, artificial intelligence, full-stack, Java, Python
+- **Salary Band:** 116,250 - 182,500 USD
+  - 25th percentile: 116,250 USD
+  - Median: 162,200 USD
+  - 75th percentile: 182,500 USD
+  - Disclosed: 35 of 162 (21.6%)
+- **Lead Skills:** AI, Full-Stack, Cloud, Java, Backend
 
 ## Hiring Outlook
-**Competitive** — High hiring velocity and strong demand for AI and full-stack expertise create competitive recruitment dynamics in Austin.
+**Competitive** — High posting volumes and active enterprise hiring create a competitive market despite low salary disclosure shares.
 
 ## Run Notes
-- **Postings Analysed:** 171
-- **Retries:** 0
-- **Dropped:** 56
-- **Questions Asked:** Which specific engineering discipline are you hiring for (e.g., Software, Mechanical, Civil, Electrical, or Data)?; Is the search focused on a specific metro area in Texas (such as Austin, Dallas, or Houston) or open to the entire state?; What level of seniority is required for this position (e.g., Mid-level, Senior, or Staff)?
-- **Answers Given:** Software Engineering; Austin, Texas; Mid-to-senior level, full-time
-- **Assumptions:** All postings in batch 1 are legitimate tech job opportunities; none were dropped for spam or clickbait.; All postings in this batch represent legitimate job opportunities from verified companies and staffing services, so none were dropped.; Dropped 1 posting identified as recruiter clickbait/marketing text without active specific job requirements.; Merged minor variations of skill names (e.g., Full Stack to Full-Stack Development, Golang to Go).
+- **Postings Analysed:** 162
+- **Retries:** 1
+- **Dropped:** 6
+- **Questions Asked:** Which engineering discipline are you hiring for — software, mechanical, civil, electrical, or another specialty?; Should the search target the entire state of Texas or a specific metro area such as Austin, Dallas, or Houston?
+- **Answers Given:** Software Engineer; Austin, Texas
+- **Assumptions:** Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.; Deduplicated raw job feed and removed non-job noise before analysis (168 candidates reviewed; 6 duplicate or noise postings dropped).; Excluded 127 predicted/estimated salary listing(s) from disclosed pay statistics.; Used deterministic batch fallback extraction after model validation error.

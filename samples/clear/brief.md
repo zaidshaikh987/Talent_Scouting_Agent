@@ -1,26 +1,33 @@
 # Talent Market Scout Brief — Data Analyst
 
 ## Summary
-Bangalore exhibits robust demand for Data Analyst talent with 159 active postings, 56 of which were added in the past 7 days. Salary transparency is moderate, with 32 postings disclosing compensation figures indicating a market median of 1,250,000 INR. Core candidate requirements emphasize foundational data analysis, data engineering, business intelligence, Power BI, and SQL.
+The Bangalore talent market for Data Analysts shows steady hiring activity with 123 relevant postings, led by top employers such as Amazon and Allegis Global Solutions. Compensation data is available for 23.6% of the postings, revealing a competitive median salary. Technical demand is heavily concentrated around artificial intelligence, cloud platforms, and business intelligence tools.
 
 ## Insights
-- **[DEMAND | High]** Overall hiring demand is strong in Bangalore with 159 active Data Analyst job postings, driven by major employers including Amazon, Eurofins GSC IT DC, and Allegis Global Solutions. _(n=159; posting_ids: 5999921213, 5999632139, 5999169872, 5998965560, 5998843087, 5998138358, 5998125029, 5998119869, 5997996462, 5997830362, 5997131709, 5997131553, 5996926719, 5996916470, 5996767200, 5996474932, 5996474925, 5996267978, 5996267859, 5996255177, 5996252513, 5996026969, 5995667225, 5995666742, 5995666089)_
-- **[COMPENSATION | High]** Disclosed annual compensation across 32 postings reflects a market median of 1,250,000 INR with the 75th percentile reaching 2,625,000 INR. _(n=32; posting_ids: 5999921213, 5999632139, 5999169872, 5998965560, 5998843087, 5998138358, 5998125029, 5998119869, 5997996462, 5997830362, 5997131709, 5997131553, 5996926719, 5996916470, 5996767200, 5996474932, 5996474925, 5996267978, 5996267859, 5996255177, 5996252513, 5996026969, 5995667225, 5995666742, 5995666089)_
-- **[SKILLS | High]** Data analysis (41 postings) and data engineering (24 postings) stand out as the primary technical competencies required by hiring managers. _(n=41; posting_ids: 5999921213, 5999632139, 5999169872, 5998965560, 5998843087, 5998138358, 5998125029, 5998119869, 5997996462, 5997830362, 5997131709, 5997131553, 5996926719, 5996916470, 5996767200, 5996474932, 5996474925, 5996267978, 5996267859, 5996255177, 5996252513, 5996026969, 5995667225, 5995666742, 5995666089)_
-- **[SKILLS | Medium]** Business intelligence skills and Power BI visualization tools are frequently requested across 17 and 14 postings respectively. _(n=17; posting_ids: 5999921213, 5999632139, 5999169872, 5998965560, 5998843087, 5998138358, 5998125029, 5998119869, 5997996462, 5997830362, 5997131709, 5997131553, 5996926719, 5996916470)_
+High — strong, consistent evidence across many postings; safe to share
+Medium — partial or mixed evidence; share with a caveat
+Low — thin evidence; directional only
+
+- **[DEMAND | High]** Demand volume for Data Analyst roles in Bangalore is solid, with 123 relevant postings identified—including 39 posted in the last 7 days—anchored by top hiring employers like Amazon and Allegis Global Solutions. _(n=123; posting_ids: 6000805333, 6000805227, 6000804540, 6000794020, 6000607373, 5999963941, 5999006242, 5998965560, 5998843087, 5998138358 +113 more)_
+- **[COMPENSATION | High]** Compensation data is disclosed in 23.6% of postings (29 of 123), showing an annual median salary of 1,400,000 INR with a middle 50% range (25th to 75th percentile) spanning from 28,000.0 INR to 2,500,000 INR. _(n=29; posting_ids: 5998965560, 5997996462, 5997830362, 5996474932, 5996026969, 5994548741, 5994082000, 5993596793, 5993356835, 5990723811 +19 more)_
+- **[SKILLS | High]** AI is the leading required skill appearing in 16 postings, reflecting a strong emphasis on advanced data capabilities alongside core competencies like Cloud and Power BI. _(n=30; posting_ids: 5999963941, 5994826359, 5992275925, 5988869393, 5988869388, 5987239980, 5985833691, 5985833675, 5984919010, 5982606006 +20 more)_
 
 ## Recommendations
 - **Suggested Title:** Data Analyst
-- **Salary Band:** 1,250,000 - 2,625,000 INR
-- **Lead Skills:** data analysis, data engineering, business intelligence, Power BI, SQL
+- **Salary Band:** 28,000 - 2,500,000 INR
+  - 25th percentile: 28,000 INR
+  - Median: 1,400,000 INR
+  - 75th percentile: 2,500,000 INR
+  - Disclosed: 29 of 123 (23.6%)
+- **Lead Skills:** AI, Cloud, Power BI, SQL, Python
 
 ## Hiring Outlook
-**Competitive** — High demand volume combined with recent posting velocity in Bangalore creates a competitive market for employers seeking experienced analytics talent.
+**Competitive** — Steady posting volume combined with active recruitment from major tech enterprises creates a balanced yet competitive hiring environment.
 
 ## Run Notes
-- **Postings Analysed:** 159
+- **Postings Analysed:** 123
 - **Retries:** 0
-- **Dropped:** 26
+- **Dropped:** 8
 - **Questions Asked:** None
 - **Answers Given:** None
-- **Assumptions:** All 39 job postings in this batch represent legitimate job openings from identifiable employers.; All 40 postings represent legitimate, verifiable professional hiring opportunities.; Assumed all postings in this batch are legitimate job offerings.; Assumed explicit mentioned technical and domain skills from title and description snippets. No dropped items as all postings appear to be valid corporate role listings.; Converted EUR to INR using static FX rates (1 USD = 0.92 EUR, 84.0 INR).; Converted USD to INR using static FX rates (1 USD = 1.0 USD, 84.0 INR).; Merged variant names such as Databricks/Azure Databricks where applicable and mapped standardized tech skills explicitly present.
+- **Assumptions:** Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.; Converted EUR to INR using static FX rates (1 USD = 0.92 EUR, 84.0 INR).; Deduplicated raw job feed and removed non-job noise before analysis (131 candidates reviewed; 8 duplicate or noise postings dropped).; Used deterministic batch fallback extraction after model validation error.
