@@ -49,22 +49,4 @@ disagree, this document wins and the code is the bug.
 
 ## 4. ADR log
 
-### ADR-01 — Computed confidence floor
-Context: models tag confidence optimistically.
-Decision: compute a floor from n_postings; the model may only downgrade.
-Consequence: tags are auditable and never inflate thin evidence.
-
-### ADR-02 — Deterministic fallback brief
-Context: structured output can fail twice.
-Decision: assemble a brief from computed statistics at Low confidence.
-Consequence: the run always delivers something honest.
-
-### ADR-03 — Idempotent pre-interrupt work
-Context: the node body re-executes on resume.
-Decision: all pre-interrupt effects are keyed and idempotent.
-Consequence: no double fetches or duplicated counters.
-
-### ADR-04 — Static FX table
-Context: no free live FX in scope.
-Decision: config-held rates, disclosed in the brief.
-Consequence: cross-currency runs carry a stated assumption.
+The ADR log lives in docs/DECISIONS.md.
