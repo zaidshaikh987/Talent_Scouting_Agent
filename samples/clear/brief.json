@@ -1,8 +1,8 @@
 {
-  "summary": "The Bangalore talent market for Data Analysts exhibits robust hiring demand with 154 total postings and 50 fresh opportunities added in the last 7 days, led by major employers like Amazon. Pay visibility remains moderate with a 20.8% salary disclosure rate, while technical requirements strongly emphasize Cloud, AI, and Data Engineering expertise.",
+  "summary": "The talent market for Data Analysts in Bangalore demonstrates robust hiring activity with 154 total relevant postings, including 50 added in the last 7 days led by prominent employers like Amazon. Pay visibility remains low at 14.9%, with a median disclosed salary of 1,200,000 INR. Technical requirements are heavily anchored in Cloud and AI competencies.",
   "insights": [
     {
-      "text": "Demand for Data Analysts in Bangalore is strong with 154 relevant postings, including 50 added in the last 7 days. Top hiring employers include Amazon, Allegis Global Solutions, Brillio, Eurofins GSC IT DC, and TE Connectivity.",
+      "text": "Demand for Data Analysts in Bangalore is strong, generating 154 total postings with 50 new openings in the past 7 days. Top hiring employers include Amazon (8), Allegis Global Solutions (4), Brillio (4), Eurofins GSC IT DC (4), and TE Connectivity (4).",
       "confidence": "High",
       "confidence_reason": null,
       "n_postings": 154,
@@ -165,10 +165,10 @@
       "dimension": "demand"
     },
     {
-      "text": "Annual compensation analytics show a median salary of 1,525,000 INR with a middle 50% range (25th to 75th percentile) of 315,000 INR to 4,050,000 INR, based on a disclosure share of 20.8% (32 out of 154 postings).",
-      "confidence": "High",
-      "confidence_reason": null,
-      "n_postings": 32,
+      "text": "Salary disclosure stands at 14.9% (23 of 154 postings). The disclosed annual compensation features a median of 1,200,000 INR and a middle 50% range (25th to 75th percentile) of 334,000 to 2,050,000 INR.",
+      "confidence": "Medium",
+      "confidence_reason": "Disclosed salary sample size is restricted to 23 postings.",
+      "n_postings": 23,
       "posting_ids": [
         "5998965560",
         "5997996462",
@@ -178,27 +178,18 @@
         "5994548741",
         "5994082000",
         "5993596793",
-        "5993356835",
         "5991340294",
         "5990723811",
-        "5989790458",
         "5989786317",
         "5989783492",
-        "5989550007",
-        "5988271203",
         "5988259882",
         "5987233012",
         "5981921956",
         "5980745145",
         "5977346120",
         "5974067219",
-        "5973111570",
-        "5972595057",
-        "5971227402",
-        "5970562569",
         "5970285569",
         "5967974292",
-        "5964774530",
         "5964769841",
         "5964494066",
         "5963084588"
@@ -206,9 +197,9 @@
       "dimension": "compensation"
     },
     {
-      "text": "Cloud is the leading canonical skill requested across the market, appearing in 18 postings.",
+      "text": "Cloud appears in 18 postings.",
       "confidence": "Medium",
-      "confidence_reason": "Clamped from High to rule floor Medium (n_postings=18).",
+      "confidence_reason": null,
       "n_postings": 18,
       "posting_ids": [
         "6000805227",
@@ -231,13 +222,68 @@
         "5965868416"
       ],
       "dimension": "skills"
+    },
+    {
+      "text": "AI appears in 16 additional distinct postings.",
+      "confidence": "Medium",
+      "confidence_reason": null,
+      "n_postings": 16,
+      "posting_ids": [
+        "5999963941",
+        "5999632139",
+        "5994826359",
+        "5992275925",
+        "5988869393",
+        "5988869388",
+        "5987239980",
+        "5985833691",
+        "5985833675",
+        "5984919010",
+        "5982606006",
+        "5978647204",
+        "5973111570",
+        "5970285569",
+        "5965395340",
+        "5963459045"
+      ],
+      "dimension": "skills"
+    },
+    {
+      "text": "Data Engineering appears in 10 additional distinct postings.",
+      "confidence": "Medium",
+      "confidence_reason": null,
+      "n_postings": 10,
+      "posting_ids": [
+        "5999921213",
+        "5998125029",
+        "5996767200",
+        "5994548701",
+        "5992088765",
+        "5989225523",
+        "5986479610",
+        "5970566955",
+        "5970565507",
+        "5969230468"
+      ],
+      "dimension": "skills"
+    },
+    {
+      "text": "engineering appears in 2 postings.",
+      "confidence": "Low",
+      "confidence_reason": null,
+      "n_postings": 2,
+      "posting_ids": [
+        "5964494066",
+        "5963084588"
+      ],
+      "dimension": "skills"
     }
   ],
   "recommendations": {
     "title": "Data Analyst",
     "salary_band": {
-      "min": 315000.0,
-      "max": 4050000.0,
+      "min": 334000.0,
+      "max": 2050000.0,
       "currency": "INR"
     },
     "lead_skills": [
@@ -248,15 +294,14 @@
       "SQL"
     ]
   },
-  "outlook": "Favourable",
-  "outlook_reason": "High posting volumes and steady 7-day inflow indicate a strong, active hiring market for Data Analysts in Bangalore.",
+  "outlook": "Competitive",
+  "outlook_reason": "High demand volume and active recruitment from major tech enterprises create a competitive hiring landscape in Bangalore.",
   "run_notes": {
     "questions_asked": [],
     "answers": [],
     "postings_analysed": 154,
     "assumptions": [
       "Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.",
-      "Converted EUR to INR using static FX rates (1 USD = 0.92 EUR, 84.0 INR).",
       "Converted USD to INR using static FX rates (1 USD = 1.0 USD, 84.0 INR).",
       "Deduplicated raw job feed and removed non-job noise before analysis (181 candidates reviewed; 27 duplicate or noise postings dropped).",
       "Inferred daily rate (unannotated INR < 5,000); annualized using 260 working days/year.",
@@ -265,6 +310,7 @@
       "Inferred monthly pay (unannotated INR < 150,000); annualized using 12 months/year."
     ],
     "retries": 0,
+    "broaden_attempts": 0,
     "dropped": 27
   }
 }
