@@ -336,3 +336,37 @@ def test_exact_evidence_ids_and_clean_batch_assumptions() -> None:
     skill_map = {s.canonical: s.posting_ids for s in m_fwd.skills}
     assert skill_map["AI"] == ["p-1", "p-2"]
     assert skill_map["Python"] == ["p-0"]
+
+
+def test_merge_analysis_synthetic_batch_single_disclosed_and_median_only() -> None:
+    """Cover synthetic BatchSummary reconstruction paths when disclosed_values is omitted."""
+    b_one = BatchSummary(
+        batch_index=0,
+        posting_ids=["p-0"],
+        demand=DemandStats(n_relevant=1, n_recent_7d=1, top_employers=[]),
+        compensation=CompensationStats(
+            annual_min=500000.0,
+            annual_max=500000.0,
+            n_disclosed=1,
+            n_missing=0,
+            currency="INR",
+            disclosed_posting_ids=["p-0"],
+        ),
+    )
+    m_one = merge_analysis([b_one])  # type: ignore[arg-type]
+    assert m_one.compensation.annual_median == 500000.0
+
+    b_med = BatchSummary(
+        batch_index=0,
+        posting_ids=["p-1", "p-2"],
+        demand=DemandStats(n_relevant=2, n_recent_7d=0, top_employers=[]),
+        compensation=CompensationStats(
+            annual_median=750000.0,
+            n_disclosed=2,
+            n_missing=0,
+            currency="INR",
+            disclosed_posting_ids=["p-1", "p-2"],
+        ),
+    )
+    m_med = merge_analysis([b_med])  # type: ignore[arg-type]
+    assert m_med.compensation.annual_median == 750000.0

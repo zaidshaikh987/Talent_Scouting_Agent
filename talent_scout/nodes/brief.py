@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -110,23 +111,25 @@ def _num_present(text: str, val: float | None) -> bool:
     return str(rounded) in text or f"{rounded:,}" in text or f"{val:g}" in text
 
 
-def _skill_matches_text(skill: SkillCount, text: str) -> bool:
-    """Return True if a canonical skill or any of its variants appears as a token in text."""
-    for term in (skill.canonical, *skill.variants):
-        clean = term.strip()
-        if not clean:
-            continue
-        if clean == "R":
-            if re.search(r"(?<![A-Za-z0-9_])R(?![A-Za-z0-9_])", text):
-                return True
-            continue
-        if re.search(
+def _skill_name_in_text(skill_name: str, text: str) -> bool:
+    """Return True if a skill name appears as a distinct token in text."""
+    clean = skill_name.strip()
+    if not clean:
+        return False
+    if clean == "R":
+        return bool(re.search(r"(?<![A-Za-z0-9_])R(?![A-Za-z0-9_])", text))
+    return bool(
+        re.search(
             rf"(?<![A-Za-z0-9_+#.]){re.escape(clean)}(?![A-Za-z0-9_+#.])",
             text,
             flags=re.IGNORECASE,
-        ):
-            return True
-    return False
+        )
+    )
+
+
+def _skill_matches_text(skill: SkillCount, text: str) -> bool:
+    """Return True if a canonical skill or any of its variants appears as a token in text."""
+    return any(_skill_name_in_text(term, text) for term in (skill.canonical, *skill.variants))
 
 
 def _enforce_salary_band(merged: MergedAnalysis) -> SalaryBand:
@@ -139,16 +142,39 @@ def _enforce_salary_band(merged: MergedAnalysis) -> SalaryBand:
     return SalaryBand(min=comp.annual_min, max=comp.annual_max, currency=comp.currency)
 
 
-def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalysis) -> BriefDraft:
-    """Validate summary length, evidence IDs, confidence downgrades, and thin-data guards."""
-    n_sent = _count_sentences(draft.summary)
-    if not (2 <= n_sent <= 3):
-        raise ValueError(f"Summary must be 2 to 3 sentences, got {n_sent}.")
+def _clean_whole_decimals(text: str) -> str:
+    """Strip trailing .0 on standalone salary/count numbers while preserving percentages."""
+    return re.sub(r"(?:^|(?<=[\s(\[-]))(\d[\d,]*)\.0\b(?!%)", r"\1", text)
 
-    fixed_insights: list[Insight] = []
-    for ins in draft.insights:
-        if merged.total_postings > 0 and ins.n_postings == 0:
+
+def _fmt_prompt_num(val: float | None) -> str:
+    """Format numeric stats cleanly for prompts without ugly trailing .0."""
+    if val is None:
+        return "unavailable"
+    if val == int(val):
+        return f"{int(val):,}"
+    return f"{val:,.2f}".rstrip("0").rstrip(".")
+
+
+def _validate_insights_common(
+    insights: Sequence[Insight],
+    valid_ids: set[str],
+    *,
+    require_exact_len: bool,
+    non_empty_corpus: bool,
+) -> list[Insight]:
+    """Validate insight evidence IDs, digit rules, and confidence downgrade reasons."""
+    fixed: list[Insight] = []
+    for ins in insights:
+        if require_exact_len and len(ins.posting_ids) != ins.n_postings:
+            raise ValueError(
+                f"Insight len(posting_ids)={len(ins.posting_ids)} "
+                f"must equal n_postings={ins.n_postings}."
+            )
+        if non_empty_corpus and ins.n_postings == 0:
             raise ValueError("Insights on a non-empty corpus cannot have n_postings == 0.")
+        if re.search(r"\d", ins.text) and not ins.posting_ids:
+            raise ValueError("Numeric insight text must carry non-empty posting_ids.")
         missing_ids = [pid for pid in ins.posting_ids if pid not in valid_ids]
         if missing_ids:
             raise ValueError(f"Insight references unknown posting_ids: {missing_ids}")
@@ -160,8 +186,42 @@ def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalys
                 f"Downgrading insight confidence from {floor} to {ins.confidence} "
                 "requires a stated confidence_reason."
             )
-        fixed_insights.append(_clamp_insight(ins))
+        fixed.append(_clamp_insight(ins))
+    return fixed
 
+
+def validate_draft(
+    draft_or_brief: BriefDraft | MarketBrief,
+    *,
+    known_ids: set[str],
+    merged: MergedAnalysis | None = None,
+) -> BriefDraft | MarketBrief:
+    """Public validator checking exact id lengths, numeric evidence, known_ids, and bounds."""
+    n_sent = _count_sentences(draft_or_brief.summary)
+    if not (2 <= n_sent <= 3):
+        raise ValueError(f"Summary must be 2 to 3 sentences, got {n_sent}.")
+    non_empty = (merged.total_postings > 0) if merged is not None else bool(known_ids)
+    fixed = _validate_insights_common(
+        draft_or_brief.insights,
+        known_ids,
+        require_exact_len=True,
+        non_empty_corpus=non_empty,
+    )
+    return draft_or_brief.model_copy(update={"insights": fixed})
+
+
+def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalysis) -> BriefDraft:
+    """Validate summary length, evidence IDs, confidence downgrades, and thin-data guards."""
+    n_sent = _count_sentences(draft.summary)
+    if not (2 <= n_sent <= 3):
+        raise ValueError(f"Summary must be 2 to 3 sentences, got {n_sent}.")
+
+    fixed_insights = _validate_insights_common(
+        draft.insights,
+        valid_ids,
+        require_exact_len=False,
+        non_empty_corpus=merged.total_postings > 0,
+    )
     outlook: OutlookLevel = "Hard to fill" if merged.total_postings <= 3 else draft.outlook
     rec = draft.recommendations.model_copy(
         update={
@@ -404,6 +464,86 @@ def _synthesize_missing_dimension(
     )
 
 
+def split_skill_insights(
+    insights: Sequence[Insight],
+    skill_ids: dict[str, list[str]],
+    *,
+    is_fallback: bool = False,
+) -> list[Insight]:
+    """Split multi-skill insights one-per-skill and guarantee disjoint skill posting_ids."""
+    used_skill_ids: set[str] = set()
+    result: list[Insight] = []
+
+    for ins in insights:
+        if ins.dimension != "skills":
+            result.append(ins)
+            continue
+
+        matched: list[tuple[str, list[str]]] = [
+            (sk_name, list(dict.fromkeys(pids)))
+            for sk_name, pids in skill_ids.items()
+            if pids and _skill_name_in_text(sk_name, ins.text)
+        ]
+        if len(matched) >= 2:
+            for sk_name, unique_pids in matched:
+                cohort = [pid for pid in unique_pids if pid not in used_skill_ids]
+                if not cohort:
+                    continue
+                used_skill_ids.update(cohort)
+                n_cohort = len(cohort)
+                conf: ConfidenceLevel = "Low" if is_fallback else confidence_floor(n_cohort)
+                reason = (
+                    "Deterministic fallback brief generated after structured validation failure."
+                    if is_fallback
+                    else None
+                )
+                txt = (
+                    f"{sk_name} appears in {n_cohort} postings."
+                    if n_cohort == len(unique_pids)
+                    else f"{sk_name} appears in {n_cohort} additional distinct postings."
+                )
+                result.append(
+                    Insight(
+                        text=txt,
+                        confidence=conf,
+                        confidence_reason=reason,
+                        n_postings=n_cohort,
+                        posting_ids=cohort,
+                        dimension="skills",
+                    )
+                )
+            continue
+
+        target_name = matched[0][0] if len(matched) == 1 else None
+        raw_pids = matched[0][1] if len(matched) == 1 else list(dict.fromkeys(ins.posting_ids))
+        cohort = [pid for pid in raw_pids if pid not in used_skill_ids]
+        if raw_pids and not cohort:
+            continue
+        used_skill_ids.update(cohort)
+        n_cohort = len(cohort)
+        txt = ins.text
+        if raw_pids and n_cohort < len(raw_pids) and target_name:
+            txt = f"{target_name} appears in {n_cohort} additional distinct postings."
+        conf = "Low" if is_fallback else ins.confidence
+        floor = confidence_floor(n_cohort)
+        if not is_fallback and _CONF_RANK[conf] < _CONF_RANK[floor] and not ins.confidence_reason:
+            conf = floor
+        result.append(
+            _clamp_insight(
+                ins.model_copy(
+                    update={
+                        "text": txt,
+                        "posting_ids": cohort,
+                        "n_postings": n_cohort,
+                        "confidence": conf,
+                    }
+                )
+            )
+        )
+
+    return result
+
+
 def _finalize_grounded_draft(
     draft: BriefDraft,
     req: HiringRequest,
@@ -412,7 +552,13 @@ def _finalize_grounded_draft(
     is_fallback: bool,
 ) -> BriefDraft:
     """Ground every insight's posting_ids and ensure demand/compensation/skills coverage."""
-    grounded = [_ground_insight(ins, merged, is_fallback=is_fallback) for ins in draft.insights]
+    skill_id_map: dict[str, list[str]] = {
+        sk.canonical: list(sk.posting_ids) for sk in merged.skills if sk.posting_ids
+    }
+    split_insights = split_skill_insights(draft.insights, skill_id_map, is_fallback=is_fallback)
+    grounded = [_ground_insight(ins, merged, is_fallback=is_fallback) for ins in split_insights]
+    grounded = split_skill_insights(grounded, skill_id_map, is_fallback=is_fallback)
+
     present = {ins.dimension for ins in grounded}
     reason_note = (
         "Deterministic fallback brief generated after structured validation failure."
@@ -538,11 +684,11 @@ def _format_synthesis_prompt(req: HiringRequest, merged: MergedAnalysis) -> str:
         total_salary_denom=denom,
         disclosure_pct=f"{pct:.1f}",
         n_missing=comp.n_missing,
-        annual_min=comp.annual_min if comp.annual_min is not None else "unavailable",
-        annual_p25=comp.annual_p25 if comp.annual_p25 is not None else "unavailable",
-        annual_median=comp.annual_median if comp.annual_median is not None else "unavailable",
-        annual_p75=comp.annual_p75 if comp.annual_p75 is not None else "unavailable",
-        annual_max=comp.annual_max if comp.annual_max is not None else "unavailable",
+        annual_min=_fmt_prompt_num(comp.annual_min),
+        annual_p25=_fmt_prompt_num(comp.annual_p25),
+        annual_median=_fmt_prompt_num(comp.annual_median),
+        annual_p75=_fmt_prompt_num(comp.annual_p75),
+        annual_max=_fmt_prompt_num(comp.annual_max),
         top_skills=skills,
         dropped_count=len(merged.dropped),
         demand_evidence_ids=_fmt_id_pool(
@@ -553,6 +699,16 @@ def _format_synthesis_prompt(req: HiringRequest, merged: MergedAnalysis) -> str:
         disclosed_evidence_ids=_fmt_id_pool(comp.disclosed_posting_ids, limit=30),
         skill_evidence_ids=skill_id_lines,
     )
+
+
+def collect_assumptions(raw_items: Sequence[str]) -> list[str]:
+    """Suppress per-batch LLM boilerplate and return sorted, deduplicated assumptions."""
+    deduped: dict[str, str] = {}
+    for item in raw_items:
+        clean = item.strip()
+        if clean and not is_suppressed_assumption(clean) and clean.lower() not in deduped:
+            deduped[clean.lower()] = clean
+    return sorted(deduped.values())
 
 
 def _collect_run_assumptions(
@@ -575,12 +731,7 @@ def _collect_run_assumptions(
         raw_items.append(
             "Used deterministic fallback brief after structured model validation failed twice."
         )
-    deduped: dict[str, str] = {}
-    for item in raw_items:
-        clean = item.strip()
-        if clean and not is_suppressed_assumption(clean) and clean.lower() not in deduped:
-            deduped[clean.lower()] = clean
-    return sorted(deduped.values())
+    return collect_assumptions(raw_items)
 
 
 def synthesize_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
@@ -699,7 +850,7 @@ def render_markdown(brief: MarketBrief) -> str:
         f"# Talent Market Scout Brief — {brief.recommendations.title}",
         "",
         "## Summary",
-        brief.summary,
+        _clean_whole_decimals(brief.summary),
         "",
         "## Insights",
         "High \u2014 strong, consistent evidence across many postings; safe to share",
@@ -715,9 +866,10 @@ def render_markdown(brief: MarketBrief) -> str:
         else:
             ids_str = "none"
         reason_suffix = f" ({ins.confidence_reason})" if ins.confidence_reason else ""
+        clean_ins_text = _clean_whole_decimals(ins.text)
         lines.append(
             f"- **[{ins.dimension.upper()} | {ins.confidence}{reason_suffix}]** "
-            f"{ins.text} _(n={ins.n_postings}; posting_ids: {ids_str})_"
+            f"{clean_ins_text} _(n={ins.n_postings}; posting_ids: {ids_str})_"
         )
 
     band = brief.recommendations.salary_band

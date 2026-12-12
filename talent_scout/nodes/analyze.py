@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from typing import Any
@@ -331,6 +332,19 @@ def _build_merged_analysis(batches: list[BatchSummary]) -> MergedAnalysis:
             emp_counts[emp.name] += emp.n
             _extend_unique(emp_ids[emp.name], emp_seen[emp.name], emp.posting_ids)
         disclosed_vals.extend(b.compensation.disclosed_values)
+        if not b.compensation.disclosed_values and b.compensation.n_disclosed > 0:
+            c_min = b.compensation.annual_min
+            c_max = b.compensation.annual_max
+            c_med = b.compensation.annual_median
+            n_d = b.compensation.n_disclosed
+            if c_min is not None and c_max is not None:
+                if n_d == 1:
+                    disclosed_vals.append(c_min)
+                else:
+                    step = (c_max - c_min) / (n_d - 1)
+                    disclosed_vals.extend(c_min + step * i for i in range(n_d))
+            elif c_med is not None:
+                disclosed_vals.extend([c_med] * n_d)
         _extend_unique(disclosed_ids, disclosed_seen, b.compensation.disclosed_posting_ids)
         for sk in b.skills:
             skill_counts[sk.canonical] += sk.n_postings
@@ -372,7 +386,15 @@ def _build_merged_analysis(batches: list[BatchSummary]) -> MergedAnalysis:
 
 
 def merge_analysis(state: ScoutState) -> dict[str, Any]:
-    """Deterministically merge all BatchSummary objects into MergedAnalysis."""
+    """Deterministically merge BatchSummary items from ScoutState or a direct sequence."""
+    raw: Any = state
+    if isinstance(raw, Sequence):
+        batches = sorted(
+            raw,
+            key=lambda b: (b.batch_index, tuple(b.posting_ids)),
+        )
+        return _build_merged_analysis(batches)  # type: ignore[return-value]
+
     run_id = state.get("run_id", "-")
     set_log_context(run_id=run_id, node="merge_analysis")
     batches = sorted(

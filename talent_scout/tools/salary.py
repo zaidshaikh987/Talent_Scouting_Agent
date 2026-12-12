@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from typing import Any
 
 from talent_scout.config import (
     ANNUAL_DAYS,
@@ -157,41 +159,146 @@ def convert_currency(amount: float, source_currency: str, target_currency: str) 
     return round((amount / src_rate) * dst_rate, 2)
 
 
+def _positive_or_none(value: Any) -> float | None:
+    """Coerce missing or non-positive salary bounds to None."""
+    if value is None:
+        return None
+    val = float(value)
+    return val if val > 0.0 else None
+
+
+def _resolve_salary_period(
+    ref_val: float,
+    source_curr: str,
+    explicit_period: str | None,
+    detected: SalaryPeriod,
+) -> tuple[SalaryPeriod, str | None]:
+    """Determine annualization period from explicit tag, text cue, or currency magnitude."""
+    valid_periods: tuple[SalaryPeriod, ...] = (
+        "hourly",
+        "daily",
+        "weekly",
+        "monthly",
+        "annual",
+    )
+    if explicit_period and explicit_period.lower() in valid_periods:
+        chosen: SalaryPeriod = explicit_period.lower()  # type: ignore[assignment]
+        return chosen, _PERIOD_ASSUMPTIONS.get(chosen)
+
+    ref_usd = ref_val / STATIC_FX_RATES_TO_USD.get(source_curr, 1.0)
+    if detected != "unknown":
+        if detected == "hourly" and ref_usd <= 500.0:
+            return "hourly", _PERIOD_ASSUMPTIONS["hourly"]
+        if detected == "daily" and ref_usd <= 3_000.0:
+            return "daily", _PERIOD_ASSUMPTIONS["daily"]
+        if detected == "weekly" and ref_usd <= 10_000.0:
+            return "weekly", _PERIOD_ASSUMPTIONS["weekly"]
+        if detected == "monthly" and ref_usd <= 25_000.0:
+            return "monthly", _PERIOD_ASSUMPTIONS["monthly"]
+        return "annual", None
+
+    if source_curr == "INR":
+        if 5_000.0 <= ref_val < 150_000.0:
+            return (
+                "monthly",
+                "Inferred monthly pay (unannotated INR < 150,000); "
+                f"annualized using {ANNUAL_MONTHS} months/year.",
+            )
+        if 500.0 <= ref_val < 5_000.0:
+            return (
+                "daily",
+                "Inferred daily rate (unannotated INR < 5,000); "
+                f"annualized using {ANNUAL_DAYS} working days/year.",
+            )
+        if 0.0 < ref_val < 500.0:
+            return (
+                "hourly",
+                "Inferred hourly rate (unannotated INR < 500); "
+                f"annualized using {ANNUAL_HOURS} hours/year.",
+            )
+    else:
+        if 1_000.0 <= ref_usd < 15_000.0:
+            return (
+                "monthly",
+                "Inferred monthly pay (unannotated < $15,000 USD equivalent); "
+                f"annualized using {ANNUAL_MONTHS} months/year.",
+            )
+        if 150.0 <= ref_usd < 1_000.0:
+            return (
+                "weekly",
+                "Inferred weekly pay (unannotated < $1,000 USD equivalent); "
+                f"annualized using {ANNUAL_WEEKS} weeks/year.",
+            )
+        if 0.0 < ref_usd < 150.0:
+            return (
+                "hourly",
+                "Inferred hourly rate (unannotated < $150 USD equivalent); "
+                f"annualized using {ANNUAL_HOURS} hours/year.",
+            )
+    return "annual", None
+
+
 def normalize_posting_salary(
-    posting: RawPosting,
+    posting: RawPosting | Mapping[str, Any],
     *,
     target_currency: str = "INR",
     default_source_currency: str = "INR",
 ) -> NormalizedSalary:
-    """Normalize a RawPosting salary to annual frequency and single target currency."""
+    """Normalize a RawPosting or salary mapping to annual frequency and single currency."""
+    if isinstance(posting, Mapping):
+        raw_min = posting.get("salary_min")
+        raw_max = posting.get("salary_max")
+        raw_curr = posting.get("currency")
+        is_pred = bool(posting.get("salary_is_predicted", False))
+        explicit_period_raw = posting.get("period")
+        explicit_period = str(explicit_period_raw) if explicit_period_raw else None
+        text_parts = [
+            str(x) for x in (posting.get("salary_raw"), posting.get("description")) if x is not None
+        ]
+    else:
+        raw_min = posting.salary_min
+        raw_max = posting.salary_max
+        raw_curr = posting.currency
+        is_pred = posting.salary_is_predicted
+        explicit_period = None
+        text_parts = [x for x in (posting.salary_raw, posting.description) if x]
+
     target_curr = target_currency.upper()
-    text_blob = "\n".join(filter(None, [posting.salary_raw, posting.description]))
+    text_blob = "\n".join(text_parts)
     assumptions: list[str] = []
 
-    if posting.salary_min is not None or posting.salary_max is not None:
-        s_min = posting.salary_min
-        s_max = posting.salary_max
-        source_curr = (posting.currency or default_source_currency).upper()
+    s_min = _positive_or_none(raw_min)
+    s_max = _positive_or_none(raw_max)
+    period_note: str | None = None
+
+    if s_min is not None or s_max is not None:
+        source_curr = (str(raw_curr) if raw_curr else default_source_currency).upper()
         detected = _detect_period(text_blob)
         ref_val = s_min if s_min is not None else (s_max or 0.0)
-        if detected == "hourly" and ref_val <= 500:
-            period: SalaryPeriod = "hourly"
-        elif detected in ("daily", "weekly", "monthly") and ref_val < 20000:
-            period = detected
-        else:
-            period = "annual"
+        period, period_note = _resolve_salary_period(
+            ref_val, source_curr, explicit_period, detected
+        )
     else:
-        fallback_src = (posting.currency or default_source_currency).upper()
-        s_min, s_max, source_curr, period = parse_salary_text(
+        fallback_src = (str(raw_curr) if raw_curr else default_source_currency).upper()
+        parsed_min, parsed_max, source_curr, parsed_period = parse_salary_text(
             text_blob, default_currency=fallback_src
         )
+        s_min = _positive_or_none(parsed_min)
+        s_max = _positive_or_none(parsed_max)
+        period = parsed_period
+        if s_min is not None or s_max is not None:
+            ref_val = s_min if s_min is not None else (s_max or 0.0)
+            if period in _PERIOD_ASSUMPTIONS:
+                period_note = _PERIOD_ASSUMPTIONS[period]
+            elif explicit_period is None and _detect_period(text_blob) == "unknown":
+                period, period_note = _resolve_salary_period(ref_val, source_curr, None, "unknown")
 
     if s_min is None and s_max is None:
         return NormalizedSalary(
             currency=target_curr,
-            source_currency=posting.currency,
+            source_currency=str(raw_curr) if raw_curr else None,
             period="unknown",
-            is_predicted=posting.salary_is_predicted,
+            is_predicted=is_pred,
             is_disclosed=False,
         )
 
@@ -199,8 +306,8 @@ def normalize_posting_salary(
         s_min, s_max = s_max, s_min
 
     mult = _PERIOD_MULTIPLIER[period]
-    if period in _PERIOD_ASSUMPTIONS:
-        assumptions.append(_PERIOD_ASSUMPTIONS[period])
+    if period_note:
+        assumptions.append(period_note)
 
     annual_min = s_min * mult if s_min is not None else None
     annual_max = s_max * mult if s_max is not None else None
@@ -233,7 +340,7 @@ def normalize_posting_salary(
         currency=target_curr,
         source_currency=source_curr,
         period=period,
-        is_predicted=posting.salary_is_predicted,
-        is_disclosed=(not posting.salary_is_predicted) and (annual_mid is not None),
+        is_predicted=is_pred,
+        is_disclosed=(not is_pred) and (annual_mid is not None),
         assumptions=assumptions,
     )

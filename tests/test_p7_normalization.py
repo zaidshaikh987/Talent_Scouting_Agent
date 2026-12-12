@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from talent_scout.config import ANNUAL_HOURS, STATIC_FX_RATES_TO_USD
 from talent_scout.nodes.analyze import analyze_batch
 from talent_scout.schemas import BatchLLMOutput, NormalizedPosting, RawPosting
@@ -221,3 +223,87 @@ def test_fx_conversion_and_periods() -> None:
     skills_more, _ = extract_skills("Built with Node.js, C++, and R, Python.")
     assert {"Node.js", "C++", "R", "Python"}.issubset(set(skills_more))
     assert extract_skills("   ") == ([], {})
+
+
+def test_unannotated_and_text_period_inference_branches() -> None:
+    """Cover INR daily/hourly/monthly and non-INR monthly/weekly/hourly branches."""
+    inr_daily = normalize_posting_salary(
+        {"salary_min": 2250.0, "salary_max": 2250.0, "currency": "INR"},
+        target_currency="INR",
+    )
+    assert inr_daily.period == "daily"
+    assert inr_daily.annual_min == pytest.approx(2250.0 * 260)
+
+    inr_hourly = normalize_posting_salary(
+        {"salary_min": 250.0, "salary_max": 250.0, "currency": "INR"},
+        target_currency="INR",
+    )
+    assert inr_hourly.period == "hourly"
+    assert inr_hourly.annual_min == pytest.approx(250.0 * 2080)
+
+    usd_monthly = normalize_posting_salary(
+        {"salary_min": 5000.0, "salary_max": 5000.0, "currency": "USD"},
+        target_currency="USD",
+    )
+    assert usd_monthly.period == "monthly"
+    assert usd_monthly.annual_min == pytest.approx(60000.0)
+
+    usd_weekly = normalize_posting_salary(
+        {"salary_min": 800.0, "salary_max": 800.0, "currency": "USD"},
+        target_currency="USD",
+    )
+    assert usd_weekly.period == "weekly"
+    assert usd_weekly.annual_min == pytest.approx(800.0 * 52)
+
+    usd_hourly = normalize_posting_salary(
+        {"salary_min": 60.0, "salary_max": 60.0, "currency": "USD"},
+        target_currency="USD",
+    )
+    assert usd_hourly.period == "hourly"
+    assert usd_hourly.annual_min == pytest.approx(60.0 * 2080)
+
+    # Text-detected monthly INR > 20k still normalizes cleanly; extreme >25k USD falls back annual
+    txt_mo = normalize_posting_salary(
+        RawPosting(
+            id="m-inr", title="DA", salary_min=28000, salary_max=35000, description="per month"
+        ),
+        target_currency="INR",
+    )
+    assert txt_mo.period == "monthly"
+    assert txt_mo.annual_min == pytest.approx(28000.0 * 12)
+
+    parsed_unann = normalize_posting_salary(
+        RawPosting(id="u-inr", title="DA", description="Pay 21,000", currency="INR"),
+        target_currency="INR",
+    )
+    assert parsed_unann.period == "monthly"
+    assert parsed_unann.annual_min == pytest.approx(21000.0 * 12)
+
+    # Check text-detected daily and weekly caps directly
+    assert (
+        normalize_posting_salary(
+            RawPosting(
+                id="d-usd", title="Eng", salary_min=400, description="per day", currency="USD"
+            ),
+            target_currency="USD",
+        ).period
+        == "daily"
+    )
+    assert (
+        normalize_posting_salary(
+            RawPosting(
+                id="w-usd", title="Eng", salary_min=1500, description="per week", currency="USD"
+            ),
+            target_currency="USD",
+        ).period
+        == "weekly"
+    )
+    assert (
+        normalize_posting_salary(
+            RawPosting(
+                id="a-big", title="Exec", salary_min=40000, description="per month", currency="USD"
+            ),
+            target_currency="USD",
+        ).period
+        == "annual"
+    )

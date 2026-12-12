@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -183,6 +182,41 @@ class CompensationStats(StrictModel):
     disclosed_values: list[float] = Field(default_factory=list)
     disclosed_posting_ids: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_aliases(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        for alias, target in (
+            ("p25", "annual_p25"),
+            ("p75", "annual_p75"),
+            ("disclosed_ids", "disclosed_posting_ids"),
+        ):
+            if alias in out:
+                val = out.pop(alias)
+                if target not in out:
+                    out[target] = val
+        return out
+
+    def __getitem__(self, key: str) -> Any:
+        aliases = {
+            "p25": "annual_p25",
+            "p75": "annual_p75",
+            "disclosed_ids": "disclosed_posting_ids",
+        }
+        attr = aliases.get(key, key)
+        if not hasattr(self, attr):
+            raise KeyError(key)
+        return getattr(self, attr)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Dict-style safe attribute lookup for compensation stats."""
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
 
 class SkillCount(StrictModel):
     """Canonical skill posting frequency."""
@@ -251,11 +285,8 @@ class Insight(StrictModel):
 
     @model_validator(mode="after")
     def _require_evidence_for_numeric_insights(self) -> Insight:
-        has_numbers = bool(re.search(r"\d", self.text))
-        if (self.n_postings > 0 or has_numbers) and not self.posting_ids:
-            raise ValueError(
-                "Insights with numbers or n_postings > 0 must reference non-empty posting_ids."
-            )
+        if self.n_postings > 0 and not self.posting_ids:
+            raise ValueError("Insights with n_postings > 0 must reference non-empty posting_ids.")
         return self
 
 

@@ -519,3 +519,88 @@ def test_items_2_3_5_band_bounds_evidence_invariants_and_assumption_suppression(
     assert all(ins.confidence == "Low" for ins in b_empty.insights)
     assert b_empty.recommendations.salary_band.min is None
     assert b_empty.recommendations.salary_band.max is None
+
+
+def test_split_skill_insights_and_validate_draft_edge_cases() -> None:
+    """Cover overlapping skill cohort splitting, R matching, fallback split, and validator failures."""
+    from talent_scout.nodes.brief import split_skill_insights, validate_draft
+
+    # Overlapping split: Cloud takes p1,p2; AI keeps distinct p3; full duplicate skipped
+    combined = Insight(
+        text="Cloud, AI, and R lead technical requirements.",
+        confidence="Low",
+        n_postings=3,
+        posting_ids=["p1", "p2", "p3"],
+        dimension="skills",
+    )
+    dup_skill = Insight(
+        text="AI expertise also noted.",
+        confidence="Low",
+        n_postings=2,
+        posting_ids=["p2", "p3"],
+        dimension="skills",
+    )
+    split_out = split_skill_insights(
+        [combined, dup_skill],
+        skill_ids={"Cloud": ["p1", "p2"], "AI": ["p2", "p3"], "R": ["p1"]},
+    )
+    assert len(split_out) == 2
+    assert set(split_out[0].posting_ids).isdisjoint(set(split_out[1].posting_ids))
+    assert "additional" in split_out[1].text.lower()
+
+    # Fallback mode forces Low confidence
+    fb_out = split_skill_insights(
+        [combined],
+        skill_ids={"Cloud": ["p1", "p2"], "AI": ["p2", "p3"]},
+        is_fallback=True,
+    )
+    assert all(ins.confidence == "Low" for ins in fb_out)
+
+    # Public validate_draft checks summary count, exact len, non-empty, downgrade reason
+    short_draft = BriefDraft(
+        summary="Only one sentence.",
+        insights=[],
+        recommendations=Recommendations(
+            title="Analyst",
+            salary_band=SalaryBand(currency="INR"),
+            lead_skills=[],
+        ),
+        outlook="Competitive",
+        outlook_reason="Ok",
+    )
+    with pytest.raises(ValueError):
+        validate_draft(short_draft, known_ids={"p1"})
+
+    mismatch_draft = short_draft.model_copy(
+        update={
+            "summary": "First sentence. Second sentence.",
+            "insights": [
+                Insight(
+                    text="One posting",
+                    confidence="Low",
+                    n_postings=2,
+                    posting_ids=["p1"],
+                    dimension="demand",
+                )
+            ],
+        }
+    )
+    with pytest.raises(ValueError):
+        validate_draft(mismatch_draft, known_ids={"p1"})
+
+    unreasoned_dg = short_draft.model_copy(
+        update={
+            "summary": "First sentence. Second sentence.",
+            "insights": [
+                Insight(
+                    text="Eight postings",
+                    confidence="Low",
+                    n_postings=8,
+                    posting_ids=[f"p{i}" for i in range(8)],
+                    dimension="demand",
+                )
+            ],
+        }
+    )
+    with pytest.raises(ValueError):
+        validate_draft(unreasoned_dg, known_ids={f"p{i}" for i in range(8)})

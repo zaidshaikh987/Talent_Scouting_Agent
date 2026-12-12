@@ -10,6 +10,7 @@ Architectural, implementation, and tooling decisions made autonomously during de
 | 2026-12-12 | P0 | Set `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml` | Satisfies `pytest-asyncio>=0.24` under `filterwarnings = ["error::DeprecationWarning"]`. |
 | 2026-12-12 | P2 | Update `test_empty_graph_compiles` in `tests/test_p0_scaffold.py` to assert compilation via `get_graph()` | Replacing the P0 noop node with real `intake` in P2 rejects missing `raw_input` with `InvalidRequest` by design. |
 | 2026-12-12 | P4 | Update `test_p2_clarify.py` post-clarify checks to assert transition to `pause_type == "plan_approval"` | Adding Pause 2 (`approve_plan`) after `plan_search` in P4 causes runs exiting `clarify` to pause cleanly at `approve_plan`. |
+| 2026-12-12 | Acceptance | Exclude `tests/acceptance/` from `tests/conftest.py` CWD chdir and omit `-q` + add `--no-cov -o addopts=""` in `scripts/acceptance_report.py` | Lets `Path("samples")` in `test_c07_samples.py` resolve repo samples while keeping global `pyproject.toml` `addopts` intact and letting `-v` print per-test `PASSED`/`FAILED` lines. |
 
 ## Architecture Decision Records
 
@@ -67,4 +68,9 @@ Consequence: cross-run convenience works out of the box, while isolation between
 Context: a worst-case run executes `intake` -> `assess_clarity` -> `clarify` (plus up to 1 re-ask) -> `plan_search` -> `approve_plan` (plus possible re-plan) -> `fetch_postings` -> `dedupe_normalize` -> `assess_sufficiency` -> 2 `broaden` cycles at 3 nodes each -> `dispatch_batches` -> up to 8 `Send` `analyze_batch` branches (at `300/40`) -> `merge_analysis` -> `synthesize_brief` (plus 1 validation repair inside node) -> `render_outputs` -> `finalize`, landing in the 40s in graph supersteps.
 Decision: set `RECURSION_LIMIT = 50` in `talent_scout/config.py` with margin above worst-case non-looping traversal, while enforcing `fetch_attempt < MAX_BROADEN (2)` in `route_sufficiency`.
 Consequence: a max-retry and max-fanout run never exhausts `recursion_limit`, while true runaway cycles still fail closed before infinite execution.
+
+### ADR-12 — Currency-aware unannotated salary period inference
+Context: Indian Adzuna listings frequently return monthly salaries (e.g., `21,000` or `28,000` INR) with `period=None` and no `"per month"` cue in the truncated snippet, collapsing `p25` below plausible annual compensation floors, while explicit `"annual"` values must stay untouched and `0.0` bounds must count as missing.
+Decision: coerce non-positive (`<= 0`) bounds to missing, preserve any explicit `"period"` verbatim, infer monthly (`*12`) for unannotated INR in `[5,000, 150,000)` and USD-equivalent in `[1,000, 15,000)` (plus daily/hourly sub-thresholds), and disclose the inferred period in `assumptions`.
+Consequence: unannotated monthly INR salaries annualize cleanly without corrupting explicit annual US/UK salaries or silent coercions.
 

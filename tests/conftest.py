@@ -20,7 +20,8 @@ def _isolate_samples_dir(
     """Keep offline tests isolated from repo samples/ and local .env credentials."""
     monkeypatch.setattr(brief_mod, "SAMPLES_DIR", tmp_path / "samples")
     if request.node.get_closest_marker("live") is None:
-        monkeypatch.chdir(tmp_path)
+        if request.path.parent.name != "acceptance":
+            monkeypatch.chdir(tmp_path)
         for key in (
             "LLM_PROVIDER",
             "LLM_MODEL",
