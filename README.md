@@ -60,8 +60,8 @@ make live-test
 ## Sample Runs
 
 Committed live sample outputs (generated against the live Adzuna API and structured-output LLM pipeline) are included under `samples/`:
-- [`samples/clear/`](samples/clear/): `"Data Analyst, Bangalore"` — skips clarification pause (`questions.md` shows `None`), fetches and deduplicates 123 real Adzuna postings across 4 parallel `Send` batches, and produces [`brief.json`](samples/clear/brief.json) and [`brief.md`](samples/clear/brief.md).
-- [`samples/ambiguous/`](samples/ambiguous/): `"Engineer, Texas"` — triggers Pause 1 (`questions.md` records the 2 clarifying questions asked and answers supplied), resolves to `"Software Engineer"` in `"Austin, Texas"`, analyzes 162 real Adzuna postings across 5 parallel `Send` batches, and produces [`brief.json`](samples/ambiguous/brief.json) and [`brief.md`](samples/ambiguous/brief.md).
+- [`samples/clear/`](samples/clear/): `"Data Analyst, Bangalore"` — skips clarification pause (`questions.md` shows `None`), fetches and deduplicates 154 real Adzuna postings across 4 parallel `Send` batches, and produces [`brief.json`](samples/clear/brief.json) and [`brief.md`](samples/clear/brief.md).
+- [`samples/ambiguous/`](samples/ambiguous/): `"Engineer, Texas"` — triggers Pause 1 (`questions.md` records the 2 clarifying questions asked and answers supplied), resolves to `"Software Engineer"` in `"Austin, Texas"`, analyzes 91 real Adzuna postings across 3 parallel `Send` batches, and produces [`brief.json`](samples/ambiguous/brief.json) and [`brief.md`](samples/ambiguous/brief.md).
 
 ## Documentation
 
