@@ -16,11 +16,12 @@ from langgraph.types import RetryPolicy, Send
 from talent_scout import schemas
 from talent_scout.config import BATCH_SIZE, MAX_BROADEN, MAX_POSTINGS
 from talent_scout.nodes.analyze import analyze_batch, dispatch_batches, merge_analysis
-from talent_scout.nodes.brief import finalize, render_outputs, synthesize_brief
+from talent_scout.nodes.brief import synthesize_brief
 from talent_scout.nodes.clarify import approve_plan, assess_clarity, clarify
 from talent_scout.nodes.gather import assess_sufficiency, dedupe_normalize, fetch_postings
 from talent_scout.nodes.intake import intake
 from talent_scout.nodes.plan import broaden, plan_search
+from talent_scout.nodes.render import finalize, render_outputs
 from talent_scout.state import ScoutState
 
 _ALLOWED_MSGPACK_MODULES = [("talent_scout.schemas", name) for name in dir(schemas)]

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from talent_scout.graph import build_graph
-from talent_scout.nodes import brief as brief_mod
+from talent_scout.nodes import render as render_mod
 from talent_scout.state import new_thread_config
 
 
@@ -18,7 +18,7 @@ def _isolate_samples_dir(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep offline tests isolated from repo samples/ and local .env credentials."""
-    monkeypatch.setattr(brief_mod, "SAMPLES_DIR", tmp_path / "samples")
+    monkeypatch.setattr(render_mod, "SAMPLES_DIR", tmp_path / "samples")
     if request.node.get_closest_marker("live") is None:
         if request.path.parent.name != "acceptance":
             monkeypatch.chdir(tmp_path)

@@ -3,8 +3,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangGraph StateGraph](https://img.shields.io/badge/LangGraph-StateGraph%20%2B%20HITL-1C3C3C)](https://langchain-ai.github.io/langgraph/)
 [![Pydantic v2](https://img.shields.io/badge/Pydantic-v2%20StrictModel-E92063)](https://docs.pydantic.dev/)
-[![Acceptance Scoreboard](https://img.shields.io/badge/Acceptance-46%2F46%20(100%25)-2EA44F)](scripts/acceptance_report.py)
-[![Test Suite](https://img.shields.io/badge/Tests-146%20Passing%20%7C%2092%25%20Strict%20Cov-2EA44F)](tests/)
+[![Test Suite](https://img.shields.io/badge/Tests-146%20Passing%20%7C%2091%25%20Strict%20Cov-2EA44F)](tests/)
 
 > **A human-in-the-loop LangGraph & LangChain agent that turns an ambiguous hiring request into an evidence-backed JSON + Markdown market brief** — open job volume and 7-day recency, normalized annual compensation (`p25`, median, `p75`, disclosure share) in a single currency, canonicalized skills counted once per posting, hiring outlook, and full `posting_ids` provenance.
 
@@ -20,9 +19,9 @@
 | **1. Intake & Currency Memory** | [`intake.py`](talent_scout/nodes/intake.py) | Normalizes `HiringRequest` (`role`, `location`, optional seniority/work mode/currency) and recalls/saves user currency preferences in LangGraph `InMemoryStore`. |
 | **2. Dual HITL Checkpoints** | [`clarify.py`](talent_scout/nodes/clarify.py), [`plan.py`](talent_scout/nodes/plan.py) | **Pause 1 (`clarify`):** asks 1–3 targeted questions when ambiguous (re-asking at most once before recording an assumption), keyed in `recorded_effects` for replay safety.<br>**Pause 2 (`approve_plan`):** previews the `SearchPlan` for approval or inline edits before any fetch executes. |
 | **3. Model-Driven Tool Calling** | [`gather.py`](talent_scout/nodes/gather.py), [`jobs_api.py`](talent_scout/tools/jobs_api.py) | Binds `@tool fetch_jobs` to the chat model (`bind_tools`) over an async `httpx` + Tenacity Adzuna client honoring `Retry-After` and returning typed partial `FetchResult` objects under `429`/timeout pressure. |
-| **4. Normalization & Bounded Broadening** | [`salary.py`](talent_scout/tools/salary.py), [`skills.py`](talent_scout/tools/skills.py) | Deduplicates by SHA-1 fingerprint; annualizes hourly/daily/weekly/monthly pay with currency-aware period inference; filters `"€9M"` funding noise and excludes predicted salaries; merges skill aliases (`Postgres` -> `PostgreSQL`, `sap` -> `SAP`) once per posting; caps broadening at `MAX_BROADEN=2` when `< 15` postings match. |
+| **4. Normalization & Bounded Broadening** | [`salary.py`](talent_scout/tools/salary.py), [`skills.py`](talent_scout/tools/skills.py) | Deduplicates by SHA-1 fingerprint; annualizes hourly/daily/weekly/monthly pay with currency-aware period inference; filters non-salary funding/valuation text (e.g., `"€9M Series A"`), excludes predicted salaries and `> $2.5M USD` outliers (`ADR-13`); merges skill aliases (`Postgres` -> `PostgreSQL`, `sap` -> `SAP`) once per posting; caps broadening at `MAX_BROADEN=2` when `< 15` postings match. |
 | **5. Parallel `Send` Map-Reduce** | [`graph.py`](talent_scout/graph.py), [`analyze.py`](talent_scout/nodes/analyze.py) | Slices up to `MAX_POSTINGS=300` newest-first into `BATCH_SIZE=40` payloads, fans out via LangGraph `Send` to `analyze_batch`, and merges exact counts, quantiles (`p25`, median, `p75`), and per-dimension `posting_ids`. |
-| **6. Grounded Brief & Dual Render** | [`brief.py`](talent_scout/nodes/brief.py), [`schemas.py`](talent_scout/schemas.py) | Validates strict Pydantic `MarketBrief` (`extra="forbid"`), splits multi-skill claims into disjoint cohorts, clamps confidence to `High >= 25` / `Medium >= 8` / `Low` (and `Low` on `0` disclosed pay), repairs once on error before deterministic fallback, and writes `brief.json` + `brief.md` from one model. |
+| **6. Grounded Brief & Dual Render** | [`brief.py`](talent_scout/nodes/brief.py), [`render.py`](talent_scout/nodes/render.py), [`schemas.py`](talent_scout/schemas.py) | Validates strict Pydantic `MarketBrief` (`extra="forbid"`), splits multi-skill claims into disjoint cohorts, clamps confidence to `High >= 25` / `Medium >= 8` / `Low` (and `Low` on `0` disclosed pay), repairs once on error before deterministic fallback, and writes `brief.json` + `brief.md` from one model. |
 
 ---
 
@@ -117,7 +116,7 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layer boundaries, node register, invariant table, and dependency diagram |
 | [`docs/STATE.md`](docs/STATE.md) | Field-by-field `ScoutState` schema, writers, readers, and reducer invariants |
-| [`docs/COMPONENTS.md`](docs/COMPONENTS.md) | Complete 22-module responsibility map and exact line counts |
+| [`docs/COMPONENTS.md`](docs/COMPONENTS.md) | Complete 23-module responsibility map and exact line counts |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Operational decisions and `ADR-01` through `ADR-13` threshold justifications |
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | 1-page design rationale, HITL mechanics, honest failure modes, and roadmap |
 | [`docs/RESILIENCE.md`](docs/RESILIENCE.md) | 13-row offline edge-case & live Gate J resilience verification matrix |
@@ -129,9 +128,9 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 ## Verification & Quality Gates
 
 - **`ruff check .` & `black --check .`**: Zero lint or formatting violations.
-- **`mypy`**: Strict type-checking clean across all `22` files in `talent_scout/`.
-- **`pytest -m "not live"`**: `146 passed` offline unit, graph, HITL resume, resilience, UI/CLI, architecture anti-cheat, and acceptance tests (`89.84%` total coverage, `92%` strict coverage across `nodes/`, `tools/`, `graph.py`).
-- **`python scripts/acceptance_report.py`**: `46 / 46 (100.0%)` across salary period inference, percentile integrity, evidence traceability, skill cohort splitting, render honesty, assumption hygiene, and committed sample integrity.
+- **`mypy`**: Strict type-checking clean across all `23` source files in `talent_scout/`.
+- **`pytest -m "not live"`**: `146 passed` offline unit, graph, HITL resume, resilience, UI/CLI, architecture anti-cheat, and acceptance tests (`89.65%` total coverage, `91%` strict coverage across `nodes/`, `tools/`, `graph.py`).
+- **`python scripts/acceptance_report.py`**: Internal offline invariant suite (`46 / 46` weighted checks across salary period inference, percentile integrity, evidence traceability, skill cohort splitting, render honesty, assumption hygiene, and committed sample integrity).
 
 ---
 

@@ -364,3 +364,17 @@ def test_clarify_direct_skip_and_helpers() -> None:
     assert updated.seniority == "Senior"
     assert updated.work_mode == "remote"
     assert updated.notes == "Fintech domain"
+
+    role_software, _ = clarify_mod._apply_answers_to_request(
+        HiringRequest(role="Engineer", location="Texas", country="us"),
+        ["Which engineering discipline are you hiring for?"],
+        ["Software"],
+    )
+    assert role_software.role == "Software Engineer"
+
+    role_mgmt, _ = clarify_mod._apply_answers_to_request(
+        HiringRequest(role="Consultant", location="California", country="us"),
+        ["Which consulting specialty are you hiring for?"],
+        ["Management"],
+    )
+    assert role_mgmt.role == "Management Consultant"

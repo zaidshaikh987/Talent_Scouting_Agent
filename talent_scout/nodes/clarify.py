@@ -136,7 +136,7 @@ def _apply_answers_to_request(
             continue
         if any(tok in q_low for tok in ("discipline", "specialty", "role", "title")):
             role = (
-                ans if len(ans.split()) >= 2 or role.lower() not in ans.lower() else f"{ans} {role}"
+                ans if (len(ans.split()) >= 2 or role.lower() in ans.lower()) else f"{ans} {role}"
             )
         elif any(
             tok in q_low for tok in ("city", "state", "location", "country", "metro", "region")
