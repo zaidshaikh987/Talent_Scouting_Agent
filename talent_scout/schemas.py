@@ -46,7 +46,7 @@ class ClarityVerdict(StrictModel):
 
     is_clear: bool
     questions: list[str] = Field(default_factory=list, max_length=3)
-    ambiguity: str = Field(default="", max_length=240)
+    ambiguity: str = ""
 
     @field_validator("questions")
     @classmethod

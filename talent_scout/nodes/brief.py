@@ -308,6 +308,7 @@ def _ground_insight(ins: Insight, merged: MergedAnalysis, *, is_fallback: bool) 
 
     new_floor = confidence_floor(new_n)
     new_conf = ins.confidence
+    new_reason = ins.confidence_reason
     if is_fallback:
         new_conf = "Low"
     elif (
@@ -316,6 +317,8 @@ def _ground_insight(ins: Insight, merged: MergedAnalysis, *, is_fallback: bool) 
         and _CONF_RANK[new_conf] < _CONF_RANK[new_floor]
     ):
         new_conf = new_floor
+        if new_reason and new_reason.startswith("Clamped from "):
+            new_reason = None
     return _clamp_insight(
         ins.model_copy(
             update={
@@ -323,6 +326,7 @@ def _ground_insight(ins: Insight, merged: MergedAnalysis, *, is_fallback: bool) 
                 "posting_ids": new_ids,
                 "n_postings": new_n,
                 "confidence": new_conf,
+                "confidence_reason": new_reason,
             }
         )
     )
