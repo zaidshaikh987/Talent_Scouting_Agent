@@ -1,4 +1,4 @@
-/* One renderer per typed SSE event + progress rail, histogram, and pause panels */
+/* One modular renderer per typed SSE event + connected stepper, histogram, KPIs, and HITL panels */
 (function (global) {
   "use strict";
 
@@ -20,6 +20,26 @@
     finalize: "brief",
   };
 
+  const NODE_TITLES = {
+    run_started: "Run initialized",
+    intake: "Normalized hiring request",
+    assess_clarity: "Evaluated request clarity",
+    clarify: "Human clarification pause",
+    plan_search: "Drafted search strategy",
+    approve_plan: "Search plan approval gate",
+    fetch_postings: "Fetched live Adzuna postings",
+    dedupe_normalize: "Deduplicated & normalized salary/skills",
+    assess_sufficiency: "Checked evidence threshold",
+    broaden: "Broadened search scope",
+    dispatch_batches: "Dispatched parallel Send batches",
+    analyze_batch: "Analyzed job posting batch",
+    merge_analysis: "Merged quantiles & evidence IDs",
+    synthesize_brief: "Synthesized MarketBrief schema",
+    render_outputs: "Rendered JSON & Markdown briefs",
+    finalize: "Finalized brief artifacts",
+    brief_ready: "Brief ready",
+  };
+
   const STAGE_ORDER = ["intake", "clarify", "plan", "fetch", "analyse", "brief"];
   const TIMELINE_CAP = 400;
 
@@ -39,9 +59,9 @@
 
   function confidenceClass(conf) {
     const c = String(conf || "").toLowerCase();
-    if (c === "high") return "tag-high";
-    if (c === "medium") return "tag-med";
-    return "tag-low";
+    if (c === "high") return "chip-high";
+    if (c === "medium") return "chip-med";
+    return "chip-neutral";
   }
 
   function setStageState(stage, state) {
@@ -73,23 +93,30 @@
     matrix.classList.add("d-none");
     matrix.innerHTML = "";
 
+    document.getElementById("brief-idle-state").classList.add("d-none");
+    document.getElementById("brief-active-body").classList.remove("d-none");
     document.getElementById("brief-downloads").classList.add("d-none");
-    document.getElementById("brief-outlook-chip").className = "chip tag-low";
-    document.getElementById("brief-outlook-chip").textContent = "Running";
-    document.getElementById("summary-status").textContent = "Streaming";
-    document.getElementById("brief-summary-body").innerHTML =
-      '<div class="skeleton-line w-100 mb-1"></div><div class="skeleton-line w-75"></div>';
+
+    const outlook = document.getElementById("brief-outlook-chip");
+    outlook.className = "status-chip chip-neutral";
+    outlook.textContent = "Streaming...";
+
+    document.getElementById("kpi-analysed").textContent = "--";
     document.getElementById("salary-band-label").textContent = "--";
-    document.getElementById("salary-histogram").innerHTML = '<div class="skeleton-hist"></div>';
-    document.getElementById("salary-caption").textContent = "Waiting for disclosed pay metrics";
-    document.getElementById("insights-count-label").textContent = "0/3";
-    document.getElementById("brief-insights-list").innerHTML =
-      '<div class="brief-subcard p-3 mb-2 skeleton-card"><div class="skeleton-line w-50 mb-2"></div><div class="skeleton-line w-100"></div></div>';
+    document.getElementById("insights-count-label").textContent = "0";
+    document.getElementById("top-postings-count").textContent = "0";
+    document.getElementById("summary-status").textContent = "Streaming";
+    document.getElementById("brief-summary-body").textContent =
+      "Assembling executive summary from live batch analysis...";
+    document.getElementById("salary-histogram").innerHTML =
+      '<div class="xsmall text-muted-label py-3 text-center">Waiting for disclosed salary data...</div>';
+    document.getElementById("salary-caption").textContent = "Waiting for merge_analysis...";
+    document.getElementById("brief-insights-list").innerHTML = "";
     document.getElementById("brief-skills-list").innerHTML =
-      '<span class="chip tag-low">Awaiting analysis</span>';
+      '<span class="status-chip chip-neutral">Extracting skills...</span>';
     document.getElementById("notes-metrics").textContent = "--";
     document.getElementById("brief-assumptions-list").innerHTML =
-      '<li class="text-faint">Assumptions populate upon synthesis.</li>';
+      "<li>Assumptions populate upon brief finalization.</li>";
   }
 
   function enforceTimelineCap(ctx) {
@@ -116,15 +143,17 @@
     const card = document.createElement("div");
     card.className = `timeline-card ${opts.statusClass || ""}`;
     if (opts.id) card.id = opts.id;
+    const niceTitle = NODE_TITLES[opts.node] || opts.node;
     card.innerHTML = `
       <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
           <i class="bi ${escapeHtml(opts.icon || "bi-circle")}"></i>
-          <span class="fw-medium font-mono">${escapeHtml(opts.node)}</span>
+          <span class="fw-medium text-truncate">${escapeHtml(niceTitle)}</span>
+          <span class="xsmall font-mono text-muted-label d-none d-sm-inline">${escapeHtml(opts.node)}</span>
         </div>
-        <span class="font-mono small text-faint" data-role="timer">${escapeHtml(opts.rightText || "")}</span>
+        <span class="font-mono xsmall text-muted-label flex-shrink-0" data-role="timer">${escapeHtml(opts.rightText || "")}</span>
       </div>
-      <div class="small text-muted-custom" data-role="msg">${escapeHtml(opts.message || "")}</div>
+      <div class="small text-secondary-custom" data-role="msg">${escapeHtml(opts.message || "")}</div>
       <div data-role="extra"></div>
     `;
     cards.appendChild(card);
@@ -146,6 +175,7 @@
   function renderRunStarted(ev, ctx) {
     resetConsoleVisuals();
     ctx.activeNodeCards = {};
+    ctx.lastNodeCards = {};
     ctx.insightCount = 0;
     ctx.expandedOlder = false;
     const req = (ev.data && ev.data.request) || {};
@@ -160,25 +190,23 @@
     appendTimelineCard(ctx, {
       node: "run_started",
       statusClass: "status-ok",
-      icon: "bi-play-circle",
+      icon: "bi-play-circle text-primary",
       rightText: `#${ev.seq}`,
-      message: `Started run for "${title}".`,
+      message: `Initialized thread ${ev.thread_id.slice(0, 8)} for "${title}".`,
     });
   }
 
   function renderNodeStarted(ev, ctx) {
     const stage = STAGE_BY_NODE[ev.node];
     if (stage) setStageState(stage, "active");
-    if (ctx.replaying) {
-      return;
-    }
+    if (ctx.replaying) return;
     const startedAt = performance.now();
     const card = appendTimelineCard(ctx, {
       node: ev.node,
       statusClass: "status-on",
-      icon: "bi-hourglass-split",
+      icon: "bi-hourglass-split text-primary",
       rightText: "0 ms",
-      message: "Executing node...",
+      message: "Running...",
     });
     const timerEl = card.querySelector('[data-role="timer"]');
     const timerId = setInterval(() => {
@@ -196,41 +224,53 @@
     const tot = Math.max(Number(d.total || 1), 1);
     const pct = Math.max(0, Math.min(100, Math.round((cur / tot) * 100)));
     const queue = ctx.activeNodeCards[ev.node];
-    const rec = Array.isArray(queue) && queue.length > 0 ? queue[queue.length - 1] : null;
+    const activeRec = Array.isArray(queue) && queue.length > 0 ? queue[queue.length - 1] : null;
+    const prevEl = ctx.lastNodeCards && ctx.lastNodeCards[ev.node];
+    const targetEl = (activeRec && activeRec.el) || prevEl;
     const barHtml = `<div class="progress-thin"><span style="width:${pct}%"></span></div>`;
-    if (rec && rec.el) {
-      rec.el.querySelector('[data-role="msg"]').textContent = d.message || "";
-      rec.el.querySelector('[data-role="extra"]').innerHTML = barHtml;
-      return;
+    if (targetEl) {
+      targetEl.querySelector('[data-role="extra"]').innerHTML = barHtml;
+      if (activeRec) {
+        targetEl.querySelector('[data-role="msg"]').textContent = d.message || "";
+      }
+    } else {
+      const card = appendTimelineCard(ctx, {
+        node: ev.node,
+        statusClass: "status-on",
+        icon: "bi-bar-chart-steps text-primary",
+        rightText: `${cur}/${tot}`,
+        message: d.message || "Progress update",
+      });
+      card.querySelector('[data-role="extra"]').innerHTML = barHtml;
+      ctx.lastNodeCards[ev.node] = card;
     }
-    const card = appendTimelineCard(ctx, {
-      node: ev.node,
-      statusClass: "status-on",
-      icon: "bi-bar-chart-steps",
-      rightText: `${cur}/${tot}`,
-      message: d.message || "Progress update",
-    });
-    card.querySelector('[data-role="extra"]').innerHTML = barHtml;
+    if (ev.node === "dedupe_normalize" && cur > 0) {
+      document.getElementById("kpi-analysed").textContent = formatNumber(cur);
+      document.getElementById("top-postings-count").textContent = String(cur);
+    }
   }
 
   function renderNodeFinished(ev, ctx) {
     const d = ev.data || {};
     const rec = stopCardTimer(ctx, ev.node);
     const durText = `${Math.round(Number(d.duration_ms || 0))} ms`;
+    let finishedEl = null;
     if (rec && rec.el) {
       rec.el.className = "timeline-card status-ok";
-      rec.el.querySelector(".bi").className = "bi bi-check2-circle text-success";
+      rec.el.querySelector(".bi").className = "bi bi-check-circle-fill text-success";
       rec.el.querySelector('[data-role="timer"]').textContent = durText;
       rec.el.querySelector('[data-role="msg"]').textContent = d.summary || `${ev.node} finished`;
+      finishedEl = rec.el;
     } else {
-      appendTimelineCard(ctx, {
+      finishedEl = appendTimelineCard(ctx, {
         node: ev.node,
         statusClass: "status-ok",
-        icon: "bi-check2-circle",
+        icon: "bi-check-circle-fill text-success",
         rightText: durText,
         message: d.summary || `${ev.node} completed`,
       });
     }
+    ctx.lastNodeCards[ev.node] = finishedEl;
     const stage = STAGE_BY_NODE[ev.node];
     if (stage && ev.node !== "assess_clarity" && ev.node !== "plan_search") {
       if (ev.node === "finalize") setStageState("brief", "done");
@@ -241,7 +281,7 @@
     }
   }
 
-  function renderBatchProgress(ev, ctx) {
+  function renderBatchProgress(ev) {
     const d = ev.data || {};
     const total = Math.max(Number(d.total || 1), 1);
     const matrix = document.getElementById("batch-matrix");
@@ -267,33 +307,33 @@
     const questions = Array.isArray(data.questions) ? data.questions : [];
     const attempt = Number(data.attempt || 1);
     const badge = attempt === 1
-      ? '<span class="chip tag-med">1 follow-up allowed</span>'
-      : '<span class="chip tag-low">Final follow-up</span>';
+      ? '<span class="status-chip chip-med">1 follow-up allowed</span>'
+      : '<span class="status-chip chip-neutral">Final follow-up</span>';
     const ambiguityHtml = data.ambiguity
-      ? `<p class="small text-muted-custom mb-2">${escapeHtml(data.ambiguity)}</p>`
+      ? `<p class="small text-secondary-custom mb-3">${escapeHtml(data.ambiguity)}</p>`
       : "";
     const inputsHtml = questions.map((q, idx) => `
       <div class="mb-3">
-        <label class="form-label small fw-medium" for="clarify-input-${idx}">${idx + 1}. ${escapeHtml(q)}</label>
-        <input type="text" class="form-control glass-input clarify-input" id="clarify-input-${idx}" placeholder="Provide specific answer..." autocomplete="off" />
+        <label class="form-label field-label" for="clarify-input-${idx}">${idx + 1}. ${escapeHtml(q)}</label>
+        <input type="text" class="form-control ui-input clarify-input" id="clarify-input-${idx}" placeholder="Type specific answer..." autocomplete="off" />
       </div>
     `).join("");
 
     slot.innerHTML = `
-      <div class="glass panel-pause p-3">
+      <div class="pause-card-surface">
         <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
           <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-question-circle text-warn"></i>
-            <h2 class="h6 mb-0 fw-semibold">Clarification needed</h2>
+            <i class="bi bi-question-circle-fill text-warning fs-5"></i>
+            <h3 class="h6 mb-0 fw-semibold">Clarification needed</h3>
           </div>
           ${badge}
         </div>
         ${ambiguityHtml}
         <form id="live-clarify-form">
           ${inputsHtml}
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="small text-faint">Submit enables once one field is non-empty.</span>
-            <button type="submit" class="btn btn-primary btn-accent btn-sm" id="live-clarify-submit" disabled>
+          <div class="d-flex justify-content-between align-items-center pt-1">
+            <span class="xsmall text-muted-label">Submit unlocks as soon as one answer is filled.</span>
+            <button type="submit" class="btn btn-primary btn-ui-primary btn-sm" id="live-clarify-submit" disabled>
               <i class="bi bi-send me-1"></i>Resume run
             </button>
           </div>
@@ -323,47 +363,50 @@
   function renderPlanPanel(data, ctx) {
     const slot = document.getElementById("pause-slot");
     const plan = data.plan || {};
-    let variants = Array.isArray(plan.title_variants) ? [...plan.title_variants] : [];
+    const variants = Array.isArray(plan.title_variants) ? [...plan.title_variants] : [];
 
     slot.innerHTML = `
-      <div class="glass panel-pause p-3">
+      <div class="pause-card-surface">
         <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
           <div class="d-flex align-items-center gap-2">
-            <i class="bi bi-sliders text-warn"></i>
-            <h2 class="h6 mb-0 fw-semibold">Approve search plan</h2>
+            <i class="bi bi-sliders2 text-warning fs-5"></i>
+            <h3 class="h6 mb-0 fw-semibold">Approve search plan</h3>
           </div>
-          <span class="chip tag-med">Human checkpoint</span>
+          <span class="status-chip chip-med">Human checkpoint</span>
         </div>
-        <div class="mb-2">
-          <label class="form-label small fw-medium">Title variants</label>
-          <div class="d-flex flex-wrap gap-1 mb-2" id="live-plan-tags"></div>
+        <p class="small text-secondary-custom mb-3">
+          Confirm or adjust job title variants, geography, window, and currency before querying Adzuna.
+        </p>
+        <div class="mb-3">
+          <label class="form-label field-label">Title variants</label>
+          <div class="d-flex flex-wrap gap-2 mb-2" id="live-plan-tags"></div>
           <div class="input-group input-group-sm">
-            <input type="text" class="form-control glass-input" id="live-variant-add-input" placeholder="Add title variant..." />
-            <button type="button" class="btn btn-subtle" id="live-variant-add-btn">Add</button>
+            <input type="text" class="form-control ui-input form-control-sm" id="live-variant-add-input" placeholder="Add job title variant..." />
+            <button type="button" class="btn btn-ui-secondary" id="live-variant-add-btn">Add</button>
           </div>
         </div>
         <div class="row g-2 mb-3">
           <div class="col-md-5">
-            <label class="form-label small fw-medium" for="live-plan-location">Location</label>
-            <input type="text" class="form-control form-control-sm glass-input" id="live-plan-location" value="${escapeHtml(plan.location || "")}" />
+            <label class="form-label field-label" for="live-plan-location">Location</label>
+            <input type="text" class="form-control ui-input form-control-sm" id="live-plan-location" value="${escapeHtml(plan.location || "")}" />
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-medium" for="live-plan-days">Days old</label>
-            <input type="number" min="1" max="365" class="form-control form-control-sm glass-input font-mono" id="live-plan-days" value="${Number(plan.days_old || 30)}" />
+            <label class="form-label field-label" for="live-plan-days">Days old</label>
+            <input type="number" min="1" max="365" class="form-control ui-input form-control-sm font-mono" id="live-plan-days" value="${Number(plan.days_old || 30)}" />
           </div>
           <div class="col-md-2">
-            <label class="form-label small fw-medium" for="live-plan-target">Target</label>
-            <input type="number" min="10" max="300" class="form-control form-control-sm glass-input font-mono" id="live-plan-target" value="${Number(plan.target_count || 80)}" />
+            <label class="form-label field-label" for="live-plan-target">Target</label>
+            <input type="number" min="10" max="300" class="form-control ui-input form-control-sm font-mono" id="live-plan-target" value="${Number(plan.target_count || 80)}" />
           </div>
           <div class="col-md-3">
-            <label class="form-label small fw-medium" for="live-plan-currency">Currency</label>
-            <input type="text" maxlength="3" class="form-control form-control-sm glass-input font-mono" id="live-plan-currency" value="${escapeHtml(plan.target_currency || "INR")}" />
+            <label class="form-label field-label" for="live-plan-currency">Currency</label>
+            <input type="text" maxlength="3" class="form-control ui-input form-control-sm font-mono" id="live-plan-currency" value="${escapeHtml(plan.target_currency || "INR")}" />
           </div>
         </div>
         <div class="d-flex flex-wrap justify-content-end gap-2">
           <button type="button" class="btn btn-sm btn-outline-danger" id="live-plan-cancel">Cancel</button>
-          <button type="button" class="btn btn-sm btn-subtle" id="live-plan-edit">Approve with edits</button>
-          <button type="button" class="btn btn-sm btn-primary btn-accent" id="live-plan-approve">
+          <button type="button" class="btn btn-ui-secondary btn-sm" id="live-plan-edit">Approve with edits</button>
+          <button type="button" class="btn btn-primary btn-ui-primary btn-sm" id="live-plan-approve">
             <i class="bi bi-check2 me-1"></i>Approve
           </button>
         </div>
@@ -378,8 +421,8 @@
     const tagsEl = document.getElementById("live-plan-tags");
     const drawTags = () => {
       tagsEl.innerHTML = variants.map((v, i) => `
-        <span class="chip tag-low">${escapeHtml(v)}
-          <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:8px" aria-label="Remove ${escapeHtml(v)}" data-idx="${i}"></button>
+        <span class="status-chip chip-neutral">${escapeHtml(v)}
+          <button type="button" class="btn-close ms-1" style="font-size:8px" aria-label="Remove ${escapeHtml(v)}" data-idx="${i}"></button>
         </span>
       `).join("");
       tagsEl.querySelectorAll("button").forEach((b) => {
@@ -434,7 +477,7 @@
     appendTimelineCard(ctx, {
       node: ev.node,
       statusClass: "status-warn",
-      icon: "bi-pause-circle",
+      icon: "bi-pause-circle-fill text-warning",
       rightText: `#${ev.seq}`,
       message: d.kind === "plan_approval" ? "Paused for search plan approval." : "Paused for hiring request clarification.",
     });
@@ -449,7 +492,7 @@
     appendTimelineCard(ctx, {
       node: ev.node,
       statusClass: "status-warn",
-      icon: "bi-exclamation-triangle",
+      icon: "bi-exclamation-triangle-fill text-warning",
       rightText: `#${ev.seq}`,
       message: d.message || "Warning reported.",
     });
@@ -458,16 +501,15 @@
   function renderBriefDelta(ev, ctx) {
     const d = ev.data || {};
     const list = document.getElementById("brief-insights-list");
-    if (ctx.insightCount === 0) list.innerHTML = "";
     ctx.insightCount += 1;
-    document.getElementById("insights-count-label").textContent = `${ctx.insightCount}`;
+    document.getElementById("insights-count-label").textContent = String(ctx.insightCount);
 
     const pids = Array.isArray(d.posting_ids) ? d.posting_ids : [];
     const first4 = pids.slice(0, 4);
     const rest = pids.slice(4);
 
     const card = document.createElement("article");
-    card.className = "brief-subcard p-3 mb-2";
+    card.className = "insight-card";
     const chipsHtml = first4
       .map((id) => `<button type="button" class="evidence-chip font-mono" data-pid="${escapeHtml(id)}">${escapeHtml(id)}</button>`)
       .join("");
@@ -479,11 +521,11 @@
       .join("");
 
     card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-1">
-        <span class="small fw-medium text-muted-custom text-capitalize">${escapeHtml(d.dimension)}</span>
-        <span class="chip ${confidenceClass(d.confidence)}">${escapeHtml(d.confidence)} · n=<span class="font-mono">${Number(d.n || 0)}</span></span>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="panel-heading">${escapeHtml(d.dimension)}</span>
+        <span class="status-chip ${confidenceClass(d.confidence)}">${escapeHtml(d.confidence)} · n=<span class="font-mono">${Number(d.n || 0)}</span></span>
       </div>
-      <p class="small mb-2">${escapeHtml(d.text)}</p>
+      <p class="small text-body-clean mb-2">${escapeHtml(d.text)}</p>
       <div class="d-flex flex-wrap gap-1 align-items-center">${chipsHtml}${hiddenChips}${expandBtn}</div>
     `;
     card.querySelectorAll("[data-pid]").forEach((btn) => {
@@ -503,24 +545,31 @@
     const box = document.getElementById("salary-histogram");
     const caption = document.getElementById("salary-caption");
     if (!hist || !Array.isArray(hist.buckets) || hist.buckets.length === 0) {
-      box.innerHTML = '<div class="small text-faint py-3 text-center">No disclosed annual salary values in corpus.</div>';
+      box.innerHTML = '<div class="xsmall text-muted-label py-3 text-center">No disclosed annual salaries in corpus.</div>';
       caption.textContent = "Disclosed pay unavailable — no midpoint fabricated.";
       return;
     }
     const maxCount = Math.max(...hist.buckets.map((b) => Number(b.count || 0)), 1);
-    const W = 280;
-    const H = 64;
+    const W = 320;
+    const H = 72;
     const bw = W / hist.buckets.length;
     const bars = hist.buckets.map((b, i) => {
-      const h = Math.max(2, Math.round((Number(b.count || 0) / maxCount) * (H - 8)));
-      const x = (i * bw + 1).toFixed(1);
+      const cnt = Number(b.count || 0);
+      const h = cnt > 0 ? Math.max(5, Math.round((cnt / maxCount) * (H - 8))) : 3;
+      const x = (i * bw + 1.5).toFixed(1);
       const y = (H - h).toFixed(1);
-      const w = Math.max(2, bw - 2).toFixed(1);
-      const title = `${formatNumber(b.start)}-${formatNumber(b.end)} ${hist.currency}: ${b.count} posting(s)`;
-      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="var(--accent)" fill-opacity="${b.count ? "0.78" : "0.14"}"><title>${escapeHtml(title)}</title></rect>`;
+      const w = Math.max(3, bw - 3).toFixed(1);
+      const title = `${formatNumber(b.start)}–${formatNumber(b.end)} ${hist.currency}: ${cnt} posting(s)`;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2.5" fill="var(--accent)" fill-opacity="${cnt ? "0.85" : "0.18"}"><title>${escapeHtml(title)}</title></rect>`;
     }).join("");
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="20-bucket disclosed salary histogram">${bars}</svg>`;
-    caption.textContent = `20-bucket spread across ${hist.count} disclosed postings (${formatNumber(hist.min)} - ${formatNumber(hist.max)} ${hist.currency}).`;
+    box.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="20-bucket disclosed salary histogram">${bars}</svg>
+      <div class="d-flex justify-content-between xsmall font-mono text-muted-label mt-1">
+        <span>${formatNumber(hist.min)} ${escapeHtml(hist.currency)}</span>
+        <span>${formatNumber(hist.max)} ${escapeHtml(hist.currency)}</span>
+      </div>
+    `;
+    caption.textContent = `${hist.count} disclosed postings mapped across 20 annual salary buckets.`;
   }
 
   function renderBriefReady(ev, ctx) {
@@ -535,15 +584,15 @@
     const outlook = d.outlook || "Competitive";
     const outlookChip = document.getElementById("brief-outlook-chip");
     outlookChip.textContent = outlook;
-    outlookChip.className = `chip ${outlook === "Favourable" ? "tag-high" : outlook === "Hard to fill" ? "tag-danger" : "tag-med"}`;
+    outlookChip.className = `status-chip ${outlook === "Favourable" ? "chip-high" : outlook === "Hard to fill" ? "chip-danger" : "chip-med"}`;
 
-    document.getElementById("summary-status").textContent = "Grounded";
-    document.getElementById("brief-summary-body").innerHTML = `<p class="mb-1">${escapeHtml(d.summary || "")}</p><p class="text-faint mb-0">${escapeHtml(d.outlook_reason || "")}</p>`;
+    document.getElementById("summary-status").textContent = "Verified brief";
+    document.getElementById("brief-summary-body").innerHTML = `<p class="mb-2">${escapeHtml(d.summary || "")}</p><p class="text-muted-label xsmall mb-0">${escapeHtml(d.outlook_reason || "")}</p>`;
 
     const rec = d.recommendations || {};
     const band = rec.salary_band || {};
     if (band.min !== null && band.min !== undefined && band.max !== null && band.max !== undefined) {
-      document.getElementById("salary-band-label").textContent = `${formatNumber(band.min)} - ${formatNumber(band.max)} ${band.currency || ""}`;
+      document.getElementById("salary-band-label").textContent = `${formatNumber(band.min)}–${formatNumber(band.max)} ${band.currency || ""}`;
     } else {
       document.getElementById("salary-band-label").textContent = `Unavailable (${band.currency || ""})`;
     }
@@ -551,14 +600,18 @@
 
     const skills = Array.isArray(rec.lead_skills) ? rec.lead_skills : [];
     document.getElementById("brief-skills-list").innerHTML = skills.length
-      ? skills.map((s) => `<span class="chip tag-low">${escapeHtml(s)}</span>`).join("")
-      : '<span class="chip tag-low">None matched</span>';
+      ? skills.map((s) => `<span class="status-chip chip-high">${escapeHtml(s)}</span>`).join("")
+      : '<span class="status-chip chip-neutral">None matched</span>';
 
     const notes = d.run_notes || {};
-    document.getElementById("notes-metrics").textContent = `${notes.postings_analysed || 0} analysed · ${notes.dropped || 0} dropped · ${notes.broaden_attempts || 0} broaden`;
+    const analysed = Number(notes.postings_analysed || 0);
+    document.getElementById("kpi-analysed").textContent = formatNumber(analysed);
+    document.getElementById("top-postings-count").textContent = String(analysed);
+    document.getElementById("notes-metrics").textContent = `${analysed} analysed · ${notes.dropped || 0} dropped · ${notes.broaden_attempts || 0} broaden`;
+
     const assumptions = Array.isArray(notes.assumptions) ? notes.assumptions : [];
     document.getElementById("brief-assumptions-list").innerHTML = assumptions.length
-      ? assumptions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")
+      ? assumptions.map((a) => `<li class="mb-1">${escapeHtml(a)}</li>`).join("")
       : "<li>None recorded.</li>";
 
     const dlWrap = document.getElementById("brief-downloads");
@@ -569,9 +622,9 @@
     appendTimelineCard(ctx, {
       node: "brief_ready",
       statusClass: "status-ok",
-      icon: "bi-check-all",
+      icon: "bi-check-all text-success",
       rightText: `#${ev.seq}`,
-      message: `Market brief finalized (${outlook}). JSON and Markdown ready.`,
+      message: `Market brief finalized (${outlook}). JSON and Markdown downloads ready.`,
     });
   }
 
@@ -581,12 +634,12 @@
     stopCardTimer(ctx, ev.node);
     setStageState(stage, "error");
     ctx.setConnectionStatus("error", "Error");
-    document.getElementById("brief-outlook-chip").className = "chip tag-danger";
+    document.getElementById("brief-outlook-chip").className = "status-chip chip-danger";
     document.getElementById("brief-outlook-chip").textContent = "Error";
     appendTimelineCard(ctx, {
       node: d.node || ev.node,
       statusClass: "status-err",
-      icon: "bi-x-octagon",
+      icon: "bi-x-octagon-fill text-danger",
       rightText: `#${ev.seq}`,
       message: d.message || "Execution error.",
     });

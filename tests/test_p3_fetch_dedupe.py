@@ -12,7 +12,7 @@ import respx
 from langchain_core.messages import AIMessage
 
 from talent_scout.nodes.gather import compute_fingerprint, dedupe_normalize, fetch_postings
-from talent_scout.schemas import RawPosting, SearchPlan
+from talent_scout.schemas import HiringRequest, RawPosting, SearchPlan
 from talent_scout.state import new_thread_config
 from talent_scout.tools.jobs_api import (
     AdzunaClient,
@@ -278,3 +278,49 @@ async def test_fetch_postings_fallback_when_model_emits_no_tool_calls(
         cfg,  # type: ignore[arg-type]
     )
     assert len(out["raw_postings"]) == 2
+
+
+def test_country_inference_handles_tier2_indian_cities_and_drops_off_role_postings() -> None:
+    assert infer_country("Nashik") == "in"
+    assert infer_country("Jaipur, India") == "in"
+
+    raw = [
+        RawPosting(
+            id="off-1",
+            title="TGT Science Teacher (Grades 6 to 10)",
+            company="State Board School",
+            location="Nashik",
+            description="School timings 7:20 am to 3:30 pm teaching science.",
+        ),
+        RawPosting(
+            id="off-2",
+            title="Technical Lead-DCS",
+            company="Emerson",
+            location="Nashik",
+            description="DCS Hardware Design and SIS Engineering plant commissioning.",
+        ),
+        RawPosting(
+            id="on-1",
+            title="Junior Data Scientist",
+            company="Analytics Co",
+            location="Nashik",
+            description="Build Python and Machine Learning models with SQL pipelines.",
+        ),
+    ]
+    out = dedupe_normalize(
+        {
+            "run_id": "r-rel",
+            "request": HiringRequest(role="Data Scientist", location="Nashik", country="in"),
+            "plan": SearchPlan(
+                title_variants=["Data Scientist", "Junior Data Scientist"],
+                location="Nashik",
+                country="in",
+            ),
+            "raw_postings": raw,
+            "seen_fingerprints": set(),
+        }
+    )
+    kept_ids = [p.id for p in out["postings"]]
+    assert kept_ids == ["on-1"]
+    assert len(out["dropped_records"]) == 2
+    assert all("off-role" in d.reason for d in out["dropped_records"])

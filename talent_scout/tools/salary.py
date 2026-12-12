@@ -102,18 +102,30 @@ def _apply_scale(num_str: str, scale_str: str | None) -> float:
     return val
 
 
+_SCHEDULE_NOISE_RE = re.compile(
+    r"\b\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:days?|hrs?|hours?)\s*(?:/|a|per)\s*(?:week|wk|day|month)\b"
+    r"|\bweekly\s+(?:off|offs|meeting|meetings|report|reports|review|reviews|call|calls|sync)\b",
+    flags=re.IGNORECASE,
+)
+
+
 def _detect_period(text: str) -> SalaryPeriod:
-    low = text.lower()
+    low = _SCHEDULE_NOISE_RE.sub(" ", text.lower())
+    has_annual = bool(
+        re.search(
+            r"(/|\bper\s+)(yr|year|annum)\b|\bannual(?:ly)?\b|\bp\.?a\.?\b|\blpa\b|\bctc\b", low
+        )
+    )
     if re.search(r"(/|\bper\s+)(hr|hour)\b|\bhourly\b|\bp\.?h\.?\b", low):
         return "hourly"
     if re.search(r"(/|\bper\s+)(day|d)\b|\bdaily\b|\bp\.?d\.?\b", low):
         return "daily"
+    if has_annual:
+        return "annual"
     if re.search(r"(/|\bper\s+)(wk|week)\b|\bweekly\b", low):
         return "weekly"
     if re.search(r"(/|\bper\s+)(mo|month)\b|\bmonthly\b|\bpcm\b|\bp\.?m\.?\b", low):
         return "monthly"
-    if re.search(r"(/|\bper\s+)(yr|year|annum)\b|\bannual(?:ly)?\b|\bp\.?a\.?\b|\blpa\b", low):
-        return "annual"
     return "unknown"
 
 
@@ -233,9 +245,17 @@ def _resolve_salary_period(
             return "hourly", _PERIOD_ASSUMPTIONS["hourly"]
         if detected == "daily" and ref_usd <= 3_000.0:
             return "daily", _PERIOD_ASSUMPTIONS["daily"]
-        if detected == "weekly" and ref_usd <= 10_000.0:
+        if (
+            detected == "weekly"
+            and ref_usd <= 3_000.0
+            and not (source_curr == "INR" and ref_val >= 100_000.0)
+        ):
             return "weekly", _PERIOD_ASSUMPTIONS["weekly"]
-        if detected == "monthly" and ref_usd <= 25_000.0:
+        if (
+            detected == "monthly"
+            and ref_usd <= 25_000.0
+            and not (source_curr == "INR" and ref_val >= 250_000.0)
+        ):
             return "monthly", _PERIOD_ASSUMPTIONS["monthly"]
         return "annual", None
 

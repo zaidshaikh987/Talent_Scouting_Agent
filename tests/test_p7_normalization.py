@@ -339,3 +339,22 @@ def test_funding_millions_noise_rejected_and_sap_embedded_canonicalized() -> Non
     assert is_role_title_skill("business strategy consultant", "Management Consultant") is True
     assert is_role_title_skill("PostgreSQL", "Software Engineer") is False
     assert format_skill_display("computer vision") == "Computer Vision"
+
+
+def test_inr_annual_ctc_with_schedule_weekly_text_never_multiplies_by_52() -> None:
+    raw = RawPosting(
+        id="in-ctc",
+        title="Branch Manager",
+        description=(
+            "Salary: ₹6 Lakh to ₹8 Lakh per year (CTC). Schedule 5 days per week, weekly review."
+        ),
+        salary_min=600000.0,
+        salary_max=800000.0,
+        salary_is_predicted=False,
+        currency="INR",
+    )
+    norm = normalize_posting_salary(raw, target_currency="INR", default_source_currency="INR")
+    assert norm.period == "annual"
+    assert norm.annual_min == 600000.0
+    assert norm.annual_max == 800000.0
+    assert norm.annual_mid == 700000.0

@@ -200,3 +200,27 @@ def test_tp4_4_broaden_capped_at_two_and_routes_to_dispatch_on_third() -> None:
         route_sufficiency({"sufficiency": verdict_thin, "fetch_attempt": MAX_BROADEN})
         == "dispatch_batches"
     )
+
+
+def test_broaden_never_strips_role_down_to_bare_generic_suffix() -> None:
+    out = broaden(
+        {
+            "run_id": "r-ds",
+            "request": HiringRequest(role="Data Scientist", location="Nashik", country="in"),
+            "plan": SearchPlan(
+                title_variants=["Junior Data Scientist", "Data Scientist"],
+                location="Nashik",
+                country="in",
+                days_old=30,
+                target_count=80,
+                target_currency="INR",
+            ),
+            "fetch_attempt": 0,
+        }  # type: ignore[arg-type]
+    )
+    variants = out["plan"].title_variants
+    assert "Scientist" not in variants
+    assert "Engineer" not in variants
+    assert any(
+        v in variants for v in ("Machine Learning Engineer", "Data Analyst", "Applied Scientist")
+    )

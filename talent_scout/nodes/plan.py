@@ -126,29 +126,102 @@ def plan_search(state: ScoutState, config: RunnableConfig) -> dict[str, Any]:
     }
 
 
+_GENERIC_ROLE_SUFFIXES: set[str] = {
+    "engineer",
+    "developer",
+    "scientist",
+    "analyst",
+    "manager",
+    "consultant",
+    "architect",
+    "specialist",
+    "lead",
+    "director",
+    "coordinator",
+    "intern",
+    "administrator",
+    "officer",
+    "associate",
+    "technician",
+    "teacher",
+    "assistant",
+}
+
+_ADJACENT_ROLE_MAP: list[tuple[tuple[str, ...], list[str]]] = [
+    (
+        ("data scientist", "data science"),
+        [
+            "Data Scientist",
+            "Machine Learning Engineer",
+            "Data Analyst",
+            "Analytics Engineer",
+            "Applied Scientist",
+        ],
+    ),
+    (
+        ("machine learning", "ml engineer", "ai engineer"),
+        ["Machine Learning Engineer", "AI Engineer", "Data Scientist", "MLOps Engineer"],
+    ),
+    (
+        ("data analyst", "bi analyst", "business intelligence"),
+        ["Data Analyst", "Business Intelligence Analyst", "Analytics Engineer", "BI Analyst"],
+    ),
+    (
+        ("embedded rust", "rust developer", "rust engineer"),
+        ["Embedded Rust Developer", "Rust Developer", "Embedded Systems Engineer"],
+    ),
+    (
+        ("firmware engineer",),
+        ["Firmware Engineer", "Embedded Engineer", "Embedded Software Engineer"],
+    ),
+    (
+        ("devops", "site reliability", "sre"),
+        ["DevOps Engineer", "Site Reliability Engineer", "Cloud Engineer", "Platform Engineer"],
+    ),
+    (
+        ("software engineer", "software developer", "backend engineer", "full stack"),
+        ["Software Engineer", "Backend Engineer", "Full Stack Engineer", "Software Developer"],
+    ),
+]
+
+
 def _widen_titles(variants: list[str], role: str | None) -> list[str]:
-    """Generate wider role variants by stripping qualifiers and adding broader terms."""
+    """Generate wider domain-preserving variants without truncating to generic suffixes."""
     widened = list(variants)
     seen = {v.lower() for v in widened}
     candidates: list[str] = []
     for title in [*variants, *([role] if role else [])]:
         stripped = re.sub(
-            r"^(senior|sr\.?|junior|jr\.?|lead|principal|staff|associate)\s+",
+            r"^(?:on-site|onsite|remote|hybrid|mid-level|mid|senior|sr\.?|junior|jr\.?|"
+            r"lead|principal|staff|associate)\s+",
             "",
-            title,
+            title.strip(),
             flags=re.I,
         ).strip()
-        if stripped:
+        # Strip a second stacked qualifier (e.g. "On-site Junior Data Scientist").
+        stripped = re.sub(
+            r"^(?:on-site|onsite|remote|hybrid|mid-level|mid|senior|sr\.?|junior|jr\.?|"
+            r"lead|principal|staff|associate)\s+",
+            "",
+            stripped,
+            flags=re.I,
+        ).strip()
+        if stripped and stripped.lower() not in _GENERIC_ROLE_SUFFIXES:
             candidates.append(stripped)
         words = stripped.split()
-        if len(words) >= 2:
-            candidates.append(" ".join(words[-2:]))
-            candidates.append(words[-1])
+        if len(words) >= 3:
+            two_word = " ".join(words[-2:])
+            if two_word.lower() not in _GENERIC_ROLE_SUFFIXES:
+                candidates.append(two_word)
+        low_title = stripped.lower()
+        for needles, adj_list in _ADJACENT_ROLE_MAP:
+            if any(needle in low_title for needle in needles):
+                candidates.extend(adj_list)
     for cand in candidates:
         if cand.lower() not in seen:
             seen.add(cand.lower())
             widened.append(cand)
-    return _ensure_min_variants(widened, role or variants[0])
+    return _ensure_min_variants(widened, role or variants[0])[:5]
 
 
 def broaden(state: ScoutState) -> dict[str, Any]:

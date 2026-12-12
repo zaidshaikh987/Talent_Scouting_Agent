@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Sequence
 from contextlib import nullcontext
 from typing import Any
 
@@ -144,11 +145,64 @@ async def fetch_postings(state: ScoutState, config: RunnableConfig) -> dict[str,
     }
 
 
+_OFF_ROLE_GENERAL_RE = re.compile(
+    r"\b(?:tgt|pgt|prt|school\s+teacher|branch\s+manager|hair\s*&\s*skin|clinics?|"
+    r"salon|telecaller|accountant|receptionist|cashier|pharmacist|dentist|nurse)\b",
+    flags=re.IGNORECASE,
+)
+_OFF_ROLE_INDUSTRIAL_RE = re.compile(
+    r"\b(?:dcs|scada|plc|sis\s+engineering|field\s+service|residential\s+engineer|"
+    r"deputy\s+manager\s*-\s*quality|plant\s+commissioning|hardware\s+design)\b",
+    flags=re.IGNORECASE,
+)
+_INDUSTRIAL_REQUEST_RE = re.compile(
+    r"\b(?:hardware|embedded|firmware|electrical|electronic|mechanical|civil|"
+    r"quality|manufacturing|plant|automation|instrumentation|control)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_relevant_to_role(
+    raw: RawPosting,
+    target_role: str,
+    variants: Sequence[str],
+) -> bool:
+    """Reject clear off-discipline noise (e.g. teachers or DCS plant leads in data roles)."""
+    role_ctx = f"{target_role} {' '.join(variants)}".lower()
+    if not role_ctx.strip():
+        return True
+
+    title_low = raw.title.lower()
+    blob_low = f"{raw.title} {raw.description[:400]}".lower()
+
+    general_match = _OFF_ROLE_GENERAL_RE.search(blob_low)
+    if general_match and general_match.group(0).lower() not in role_ctx:
+        return False
+
+    if not _INDUSTRIAL_REQUEST_RE.search(role_ctx):
+        ind_match = _OFF_ROLE_INDUSTRIAL_RE.search(blob_low)
+        if ind_match and ind_match.group(0).lower() not in role_ctx:
+            return False
+
+    specialized_tech = any(
+        tok in role_ctx
+        for tok in ("data scientist", "data science", "machine learning", "mlops", "rust", "devops")
+    )
+    if not specialized_tech:
+        return True
+    is_unrelated = ("teacher" in title_low) or ("clinic" in blob_low and "health" not in role_ctx)
+    return not is_unrelated
+
+
 def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
-    """Deduplicate raw postings by fingerprint and normalize salary/skills."""
+    """Deduplicate raw postings by fingerprint, drop off-role noise, and normalize fields."""
     run_id = state.get("run_id", "-")
     set_log_context(run_id=run_id, node="dedupe_normalize")
     plan = state.get("plan")
+    req = state.get("request")
+    target_role = req.role if req else ""
+    variants = list(plan.title_variants) if plan else []
+    check_relevance = bool(target_role or variants)
     target_currency = plan.target_currency if plan else "INR"
     default_src = "USD" if plan and plan.country == "us" else target_currency
 
@@ -165,11 +219,14 @@ def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
             continue
         local_seen.add(fp)
         new_fps.add(fp)
+        if check_relevance and not _is_relevant_to_role(raw, target_role, variants):
+            dropped.append(DroppedPosting(fingerprint=fp, reason="off-role / unrelated discipline"))
+            continue
         salary = normalize_posting_salary(
             raw, target_currency=target_currency, default_source_currency=default_src
         )
         assumptions.extend(salary.assumptions)
-        skills, variants = extract_skills(f"{raw.title}\n{raw.description}")
+        skills, variants_map = extract_skills(f"{raw.title}\n{raw.description}")
         normalized.append(
             NormalizedPosting(
                 id=raw.id,
@@ -181,7 +238,7 @@ def dedupe_normalize(state: ScoutState) -> dict[str, Any]:
                 created_at=raw.created_at,
                 salary=salary,
                 skills=skills,
-                skill_variants=variants,
+                skill_variants=variants_map,
                 redirect_url=raw.redirect_url,
             )
         )

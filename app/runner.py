@@ -388,12 +388,17 @@ class ConsoleRunner:
                     t0 = starts.pop(0) if starts else None
                     duration_ms = round((time.perf_counter() - t0) * 1000, 1) if t0 else 0.0
                     summary = self._summarize_delta(node_name, delta, state_cache)
+                    self._emit_derived_events(
+                        emit, node_name, delta, state_cache, record.run_id, phase="pre"
+                    )
                     emit(
                         node_name,
                         "node_finished",
                         {"duration_ms": duration_ms, "summary": summary},
                     )
-                    self._emit_derived_events(emit, node_name, delta, state_cache, record.run_id)
+                    self._emit_derived_events(
+                        emit, node_name, delta, state_cache, record.run_id, phase="post"
+                    )
 
             if final_status == "completed":
                 snap = await graph.aget_state(cfg)
@@ -465,8 +470,26 @@ class ConsoleRunner:
         delta: dict[str, Any],
         cache: dict[str, int],
         run_id: str,
+        phase: str = "all",
     ) -> None:
         """Emit granular progress, batch, warning, and brief_delta events from deltas."""
+        if phase == "post":
+            if node_name == "synthesize_brief":
+                brief = delta.get("brief")
+                if isinstance(brief, MarketBrief):
+                    for ins in brief.insights:
+                        emit(
+                            node_name,
+                            "brief_delta",
+                            {
+                                "dimension": ins.dimension,
+                                "confidence": ins.confidence,
+                                "text": ins.text,
+                                "n": ins.n_postings,
+                                "posting_ids": list(ins.posting_ids),
+                            },
+                        )
+            return
         if node_name == "fetch_postings":
             raw = delta.get("raw_postings") or []
             emit(
@@ -620,32 +643,18 @@ class ConsoleRunner:
                     },
                 )
             brief = delta.get("brief")
-            if isinstance(brief, MarketBrief):
-                if any(
-                    "Deterministic fallback brief" in str(a) for a in brief.run_notes.assumptions
-                ):
-                    emit(
-                        node_name,
-                        "warning",
-                        {
-                            "message": (
-                                "Used deterministic fallback brief after repeated "
-                                "validation error."
-                            )
-                        },
-                    )
-                for ins in brief.insights:
-                    emit(
-                        node_name,
-                        "brief_delta",
-                        {
-                            "dimension": ins.dimension,
-                            "confidence": ins.confidence,
-                            "text": ins.text,
-                            "n": ins.n_postings,
-                            "posting_ids": list(ins.posting_ids),
-                        },
-                    )
+            if isinstance(brief, MarketBrief) and any(
+                "Deterministic fallback brief" in str(a) for a in brief.run_notes.assumptions
+            ):
+                emit(
+                    node_name,
+                    "warning",
+                    {
+                        "message": (
+                            "Used deterministic fallback brief after repeated " "validation error."
+                        )
+                    },
+                )
             del run_id
 
     async def load_brief_artifacts(self, run_ref: str) -> dict[str, Any] | None:

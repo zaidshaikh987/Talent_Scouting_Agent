@@ -1,4 +1,4 @@
-/* Vanilla EventSource client, Last-Event-ID replay/reconnect, theme toggle, and resume handlers */
+/* Vanilla EventSource client, Last-Event-ID replay/reconnect, light-default theme toggle, and HITL resume handlers */
 (function () {
   "use strict";
 
@@ -47,13 +47,7 @@
 
   function initTheme() {
     const saved = localStorage.getItem("scout-theme");
-    if (saved === "dark" || saved === "light") {
-      applyTheme(saved);
-    } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      applyTheme("dark");
-    } else {
-      applyTheme("light");
-    }
+    applyTheme(saved === "dark" ? "dark" : "light");
     document.getElementById("btn-theme-toggle").addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme") || "light";
       applyTheme(cur === "dark" ? "light" : "dark");
@@ -166,9 +160,7 @@
           setConnectionStatus(meta.status === "completed" ? "connected" : "error", meta.status);
           return;
         }
-      } catch (_ignored) {
-        // Server still restarting — continue exponential backoff.
-      }
+      } catch (_ignored) {}
       const waitMs = state.reconnectDelay;
       state.reconnectDelay = Math.min(10000, state.reconnectDelay * 2);
       setTimeout(() => {
@@ -192,7 +184,10 @@
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Resume failed" }));
-      window.ScoutRender.error({ seq: state.lastSeq + 1, node: "resume", data: { node: "resume", message: err.detail } }, ctx);
+      window.ScoutRender.error(
+        { seq: state.lastSeq + 1, node: "resume", data: { node: "resume", message: err.detail } },
+        ctx,
+      );
       return;
     }
     if (!state.source && !state.terminalReached) {
@@ -212,7 +207,10 @@
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Plan edit failed" }));
-      window.ScoutRender.error({ seq: state.lastSeq + 1, node: "approve_plan", data: { node: "approve_plan", message: err.detail } }, ctx);
+      window.ScoutRender.error(
+        { seq: state.lastSeq + 1, node: "approve_plan", data: { node: "approve_plan", message: err.detail } },
+        ctx,
+      );
       return;
     }
     if (!state.source && !state.terminalReached) {
@@ -248,29 +246,29 @@
     const list = document.getElementById("postings-list");
     list.innerHTML = data.items.map((p) => {
       const payText = p.is_disclosed && p.annual_median
-        ? `${fmt(p.annual_min)} - ${fmt(p.annual_max)} ${esc(p.currency || "")}`
+        ? `${fmt(p.annual_min)}–${fmt(p.annual_max)} ${esc(p.currency || "")}`
         : (p.is_predicted ? "Predicted (excluded)" : "Pay undisclosed");
-      const skillsHtml = (p.skills || []).slice(0, 6).map((s) => `<span class="chip tag-low">${esc(s)}</span>`).join("");
+      const skillsHtml = (p.skills || []).slice(0, 6).map((s) => `<span class="status-chip chip-neutral">${esc(s)}</span>`).join("");
       const linkHtml = p.redirect_url
-        ? `<a href="${esc(p.redirect_url)}" target="_blank" rel="noopener noreferrer" class="small text-accent text-decoration-none">Listing <i class="bi bi-box-arrow-up-right"></i></a>`
+        ? `<a href="${esc(p.redirect_url)}" target="_blank" rel="noopener noreferrer" class="small text-primary text-decoration-none">View listing <i class="bi bi-box-arrow-up-right"></i></a>`
         : "";
       return `
-        <div class="brief-subcard p-2">
+        <div class="insight-card p-3">
           <div class="d-flex justify-content-between align-items-start gap-2">
             <div>
               <div class="fw-medium small">${esc(p.title)}</div>
-              <div class="small text-muted-custom">${esc(p.company)} · ${esc(p.location)}</div>
+              <div class="xsmall text-secondary-custom">${esc(p.company)} · ${esc(p.location)}</div>
             </div>
-            <span class="font-mono small text-faint">${esc(p.id)}</span>
+            <span class="font-mono xsmall text-muted-label">${esc(p.id)}</span>
           </div>
-          <div class="d-flex justify-content-between align-items-center mt-1 mb-1">
-            <span class="small font-mono ${p.is_disclosed ? "text-accent" : "text-faint"}">${payText}</span>
+          <div class="d-flex justify-content-between align-items-center mt-2 mb-2">
+            <span class="xsmall font-mono ${p.is_disclosed ? "text-primary fw-medium" : "text-muted-label"}">${payText}</span>
             ${linkHtml}
           </div>
           <div class="d-flex flex-wrap gap-1">${skillsHtml}</div>
         </div>
       `;
-    }).join("") || '<div class="text-center small text-faint py-4">No matching postings found.</div>';
+    }).join("") || '<div class="text-center small text-muted-label py-4">No matching postings found.</div>';
   }
 
   async function refreshRunsList() {
@@ -278,17 +276,38 @@
       const res = await fetch("/runs");
       if (!res.ok) return;
       const data = await res.json();
-      const sel = document.getElementById("recent-runs-select");
+      const menu = document.getElementById("recent-runs-menu");
       const cur = state.runId || "";
-      sel.innerHTML = '<option value="">Select persisted run...</option>' + (data.runs || []).map((r) => {
-        const label = `${r.request.role} (${r.status}) · ${r.thread_id.slice(0, 8)}`;
-        return `<option value="${window.ScoutRender.escapeHtml(r.run_id)}" ${r.run_id === cur ? "selected" : ""}>${window.ScoutRender.escapeHtml(label)}</option>`;
+      const items = data.runs || [];
+      if (!items.length) {
+        menu.innerHTML = '<li><span class="dropdown-item-text small text-muted-label">No saved SQLite runs yet</span></li>';
+        return;
+      }
+      const esc = window.ScoutRender.escapeHtml;
+      menu.innerHTML = items.map((r) => {
+        const badgeCls = r.status === "completed" ? "chip-high" : r.status === "paused" ? "chip-med" : r.status === "error" ? "chip-danger" : "chip-neutral";
+        const loc = r.request.location ? ` · ${r.request.location}` : "";
+        return `
+          <li>
+            <button type="button" class="dropdown-item d-flex justify-content-between align-items-center gap-2 history-run-item ${r.run_id === cur ? "active" : ""}" data-run-id="${esc(r.run_id)}">
+              <span class="text-truncate" style="max-width:170px">${esc(r.request.role)}${esc(loc)}</span>
+              <span class="status-chip ${badgeCls}">${esc(r.status)}</span>
+            </button>
+          </li>
+        `;
       }).join("");
+      menu.querySelectorAll(".history-run-item").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const rid = btn.getAttribute("data-run-id");
+          if (rid) connectEvents(rid, { replay: true });
+        });
+      });
     } catch (_ignored) {}
   }
 
   const ctx = {
     activeNodeCards: {},
+    lastNodeCards: {},
     insightCount: 0,
     expandedOlder: false,
     replaying: false,
@@ -371,15 +390,31 @@
       if (state.runId) connectEvents(state.runId, { replay: true });
     });
 
-    document.getElementById("recent-runs-select").addEventListener("change", (e) => {
-      const selected = e.target.value;
-      if (selected) connectEvents(selected, { replay: true });
+    document.getElementById("btn-reset-home").addEventListener("click", () => {
+      closeStream();
+      localStorage.removeItem("scout-active-run");
+      window.location.href = "/";
     });
 
-    document.getElementById("btn-open-postings").addEventListener("click", () => {
-      state.postingsFilter.ids = [];
-      state.postingsFilter.page = 1;
-      loadPostings();
+    document.querySelectorAll(".mode-option").forEach((opt) => {
+      opt.addEventListener("click", () => {
+        const val = opt.getAttribute("data-value") || "";
+        document.getElementById("input-mode").value = val;
+        document.getElementById("mode-dropdown-label").textContent = opt.textContent.trim();
+        document.querySelectorAll(".mode-option").forEach((o) => o.classList.remove("active"));
+        opt.classList.add("active");
+      });
+    });
+
+    ["btn-open-postings", "btn-brief-postings"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("click", () => {
+          state.postingsFilter.ids = [];
+          state.postingsFilter.page = 1;
+          loadPostings();
+        });
+      }
     });
 
     document.getElementById("postings-search").addEventListener("input", (e) => {
