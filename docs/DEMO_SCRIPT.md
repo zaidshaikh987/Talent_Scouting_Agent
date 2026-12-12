@@ -1,26 +1,13 @@
-# Demo Walkthrough Script (2–3 Minutes)
+# Demo Walkthrough Script (2:55 Timed Beats)
 
-**Goal**: Show the agent end-to-end, highlight the LangGraph architecture, prove HITL pause/resume + edge-case safety, and explain key engineering choices.
+**Target length:** 2:45–2:55 (strict hard ceiling: 3:00). Deliver after finalizing the write-up so Beat 7 matches Section 3 item 1 of [`docs/WRITEUP.md`](WRITEUP.md) verbatim.
 
----
-
-### 0:00 – 0:30 | Problem & Graph Architecture
-- Open [`README.md`](../README.md) and [`talent_scout/graph.py`](../talent_scout/graph.py).
-- Walk through the `StateGraph`: `intake -> assess_clarity -> [clarify] -> plan_search -> approve_plan -> fetch_postings -> dedupe_normalize -> assess_sufficiency -> [broaden x2 max] -> dispatch_batches (Send fan-out) -> analyze_batch -> merge_analysis -> synthesize_brief -> render_outputs -> finalize`.
-- Point out `graph.py` holds zero business logic, `ScoutState` (`talent_scout/state.py`) uses commutative reducers (`merge_by_fingerprint`, `set_union`, `merge_batch_summaries`), and loop caps (`MAX_BROADEN = 2`, `recursion_limit = 50`).
-
-### 0:30 – 1:15 | Live Demo 1 — Clear Request & Plan Gate
-- Launch the Gradio UI (`python -m talent_scout.cli --ui`) or CLI (`python -m talent_scout.cli --role "Data Analyst" --location "Bangalore"`).
-- Enter **Role**: `Data Analyst`, **Location**: `Bangalore`.
-- Show that `assess_clarity` skips Pause 1 (`clarify`) and goes straight to Pause 2 (`approve_plan`), displaying the generated `SearchPlan` (title variants, country `in`, 30-day window).
-- Click **Approve & Fetch** -> show the rendered brief (`brief.md` + `brief.json`) with `High`/`Medium` confidence tags and traceable `posting_ids` on every insight.
-
-### 1:15 – 2:10 | Live Demo 2 — Ambiguous Request, Interrupt/Resume & Reload Safety
-- Enter **Role**: `Engineer`, **Location**: `Texas`.
-- Agent pauses at `clarify` and displays 2 targeted questions (*Which engineering discipline?* / *Which city in Texas?*).
-- Reload the UI / show `restore_run(thread_id)` recovering the paused questions on the exact same `thread_id`.
-- Submit `"Software Engineering"` and `"Austin, Texas"`, approve the plan, and inspect `Run Notes` showing the questions asked, answers given, and updated brief.
-
-### 2:10 – 2:45 | Engineering Rigor & Edge Cases
-- Briefly show [`talent_scout/nodes/brief.py`](../talent_scout/nodes/brief.py) (`confidence_floor` clamping + 1 repair attempt + deterministic fallback) and [`talent_scout/tools/salary.py`](../talent_scout/tools/salary.py) (hourly annualization `2080` hrs, predicted salary exclusion, static FX disclosure).
-- Run `make check` (`ruff`, `black --check`, `mypy`, `pytest`, 90% strict node/tool coverage) to show all automated tests and [`docs/RESILIENCE.md`](RESILIENCE.md) passing cleanly.
+| Timecode | What Is Said (1–2 Sentences) | File or Pane on Screen |
+|---|---|---|
+| `0:00–0:12` | This is Talent Market Scout Agent—a LangGraph agent that turns a messy hiring request into an evidence-backed JSON and Markdown brief using real Adzuna postings and strict Pydantic schemas. | [`README.md`](../README.md) |
+| `0:12–0:45` | The pipeline is wired cleanly in `graph.py` with zero business logic inside it. Three pure named routers—`route_clarity`, `route_plan`, and `route_sufficiency`—govern conditional branching, bounded by `MAX_BROADEN=2` and `recursion_limit=50` so retry loops never run away. | [`talent_scout/graph.py`](../talent_scout/graph.py) |
+| `0:45–1:05` | `ScoutState` uses commutative `Annotated` reducers so parallel `Send` branches and interrupts remain order-independent. Key accumulators include `merge_by_fingerprint`, which dedupes and caps postings at `300`, `set_union` for fingerprints and idempotency keys, and `merge_batch_summaries`. | [`talent_scout/state.py`](../talent_scout/state.py) |
+| `1:05–1:45` | Submitting an ambiguous request like `"Engineer, Texas"` triggers our first `interrupt()` inside `clarify`. Notice the `Thread ID` stays identical before and after browser reload, and `Command(resume=...)` continues seamlessly through plan approval without repeating pre-interrupt work. | Live Gradio UI (`http://127.0.0.1:7860`) — Pause 1 form & Thread ID box |
+| `1:45–2:15` | Look at the generated `brief.md`: right under Insights we define the High, Medium, and Low confidence legend, every insight links to its tracked dimension `posting_ids`, and the Recommendations block prints `25th percentile`, `Median`, `75th percentile`, and exact `Disclosed: X of Y (pct%)`. | [`samples/clear/brief.md`](../samples/clear/brief.md) |
+| `2:15–2:35` | On hostile or sparse inputs—like zero-salary feeds or only two postings—broadening stops at two attempts, `salary_band` bounds stay `unavailable` with `0.0%` disclosure rather than inventing a midpoint, and the brief safely degrades to `Low` confidence and `"Hard to fill"`. | [`docs/RESILIENCE.md`](RESILIENCE.md) & [`tests/test_p10_resilience.py`](../tests/test_p10_resilience.py) |
+| `2:35–2:55` | Our leading honest limitation is that `120-char` description truncation during fingerprinting and 240-character snippet caps miss skills listed late in long descriptions—currently unmitigated, and first on our Section 4 roadmap before stopping here. | [`docs/WRITEUP.md`](WRITEUP.md) (§3 & §4) |
