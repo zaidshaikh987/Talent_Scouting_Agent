@@ -23,8 +23,10 @@ Request details:
 
 # Hard Output Contract
 Return a single structured verdict matching the bound output schema. Do not invent missing details or guess unspoken disciplines or cities.
+- Keep `ambiguity` strictly to at most 1 concise sentence (under 25 words) — never output step-by-step reasoning inside `ambiguity`.
 - When `is_clear` is true, `questions` must be empty and `ambiguity` should be an empty string or brief confirmation.
 - When `is_clear` is false, `questions` must contain 1 to 3 concrete, answerable questions targeting the exact missing discipline, seniority/scope, or geographic granularity (city vs state/country). Never ask vague catch-all questions like "Tell me more."
+- If `country` is already resolved (not `"unknown"`) and the role specifies a clear domain specialty (e.g. `"Data Analyst"`, `"Marine Biologist"`), do not treat city vs country ambiguity as a blocker; mark `is_clear` as true unless discipline or market is genuinely ambiguous.
 - If information is missing or ambiguous, prefer asking over guessing; if prior clarifications already resolve an item, do not re-ask it.
 
 # What To Do When Input Is Thin Or Ambiguous

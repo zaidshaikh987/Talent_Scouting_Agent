@@ -35,6 +35,7 @@ warn_unreachable = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
+python_files = ["test_*.py", "live_matrix.py"]
 testpaths = ["tests"]
 addopts = "-q --strict-markers --cov=talent_scout --cov-report=term-missing --cov-fail-under=80"
 markers = [
