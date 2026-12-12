@@ -1,33 +1,34 @@
 # Talent Market Scout Brief — Software Engineer
 
 ## Summary
-The Austin market for Software Engineers shows robust demand with 162 total postings and 78 added in the last 7 days, led by active hiring from top employers like Charles Schwab and Elastic. Pay transparency is low, with a disclosure share of 21.6%, while top skill demand is concentrated in AI and Full-Stack development.
+The Austin, Texas market for Software Engineers exhibits robust activity with 91 total postings and 49 added in the last 7 days, led by major employers such as Elastic and Charles Schwab. Pay transparency is moderate, with a 17.6% disclosure share providing clear baseline market rates. Demand is heavily concentrated around artificial intelligence and full-stack development skills.
 
 ## Insights
 High — strong, consistent evidence across many postings; safe to share
 Medium — partial or mixed evidence; share with a caveat
 Low — thin evidence; directional only
 
-- **[DEMAND | High]** Demand for Software Engineers in Austin is strong, with 162 total relevant postings and 78 posted in the last 7 days. Top employers include Charles Schwab (12) and Elastic (12). _(n=162; posting_ids: 6000759450, 6000567834, 6000450672, 6000390924, 6000301951, 5999915980, 5999906419, 5999906028, 5999904180, 5999648599 +152 more)_
-- **[COMPENSATION | High]** Annual compensation analysis reveals a median salary of 162200.0 USD and a middle 50% range (p25 to p75) of 116250.0 to 182500.0 USD. Pay disclosure share is 21.6% (35/162). _(n=35; posting_ids: 6000567834, 6000450672, 5999562186, 5999249390, 5999247465, 5999247249, 5997954687, 5997954689, 5997015107, 5996272974 +25 more)_
-- **[SKILLS | High]** The primary skill demand for this role is centered around AI and Full-Stack, each appearing in 53 postings. _(n=88; posting_ids: 6000759450, 5999906419, 5999562186, 5999247465, 5998545109, 5998070580, 5997954687, 5996272974, 5996272946, 5996259291 +78 more)_
+- **[DEMAND | High]** Software Engineer demand in Austin, Texas is strong with 91 total postings, 49 active in the last 7 days, and top hiring employers including Elastic (12) and Charles Schwab (5). _(n=91; posting_ids: 6000759450, 6000450672, 6000390924, 5999906419, 5999906028, 5999307225, 5999247465, 5998555187, 5998545109, 5998097841 +81 more)_
+- **[COMPENSATION | Medium (Confidence set to Medium due to the 17.6% salary disclosure share across the dataset.)]** Disclosed annual compensation for Software Engineers in Austin features a median of 170,425 USD, a middle 50% range (25th to 75th percentile) of 132,819 to 191,000 USD, and a 17.6% disclosure share across 16 of 91 postings. _(n=16; posting_ids: 6000450672, 5999247465, 5997015107, 5996272974, 5996272946, 5995541984, 5995393927, 5994422570, 5991794359, 5989355920 +6 more)_
+- **[SKILLS | High]** AI appears in 40 postings. _(n=40; posting_ids: 6000759450, 5999906419, 5999247465, 5998545109, 5996272974, 5996272946, 5995395252, 5995042698, 5993502952, 5993502930 +30 more)_
+- **[SKILLS | Low]** software engineer appears in 1 additional distinct postings. _(n=1; posting_ids: 5963697715)_
 
 ## Recommendations
 - **Suggested Title:** Software Engineer
-- **Salary Band:** 116,250 - 182,500 USD
-  - 25th percentile: 116,250 USD
-  - Median: 162,200 USD
-  - 75th percentile: 182,500 USD
-  - Disclosed: 35 of 162 (21.6%)
-- **Lead Skills:** AI, Full-Stack, Cloud, Java, Backend
+- **Salary Band:** 132,819 - 191,000 USD
+  - 25th percentile: 132,819 USD
+  - Median: 170,425 USD
+  - 75th percentile: 191,000 USD
+  - Disclosed: 16 of 91 (17.6%)
+- **Lead Skills:** AI, Full-Stack, Cloud, Backend, Java
 
 ## Hiring Outlook
-**Competitive** — High posting volumes and active enterprise hiring create a competitive market despite low salary disclosure shares.
+**Competitive** — High hiring volume and active top employers create a competitive recruiting environment for Software Engineers in Austin.
 
 ## Run Notes
-- **Postings Analysed:** 162
-- **Retries:** 1
+- **Postings Analysed:** 91
+- **Retries:** 0
 - **Dropped:** 6
 - **Questions Asked:** Which engineering discipline are you hiring for — software, mechanical, civil, electrical, or another specialty?; Should the search target the entire state of Texas or a specific metro area such as Austin, Dallas, or Houston?
 - **Answers Given:** Software Engineer; Austin, Texas
-- **Assumptions:** Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.; Deduplicated raw job feed and removed non-job noise before analysis (168 candidates reviewed; 6 duplicate or noise postings dropped).; Excluded 127 predicted/estimated salary listing(s) from disclosed pay statistics.; Used deterministic batch fallback extraction after model validation error.
+- **Assumptions:** Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.; Deduplicated raw job feed and removed non-job noise before analysis (97 candidates reviewed; 6 duplicate or noise postings dropped).; Excluded 75 predicted/estimated salary listing(s) from disclosed pay statistics.
