@@ -1,0 +1,15 @@
+<article class="brief-subcard p-3 mb-2">
+  <div class="d-flex justify-content-between align-items-center mb-1">
+    <span class="small fw-medium text-muted text-capitalize">{{ dimension }}</span>
+    <span class="chip {{ badge_class }}">{{ confidence }} · n=<span class="font-mono">{{ n }}</span></span>
+  </div>
+  <p class="small mb-2">{{ text }}</p>
+  <div class="d-flex flex-wrap gap-1 align-items-center">
+    {% for pid in posting_ids[:4] %}
+    <button type="button" class="evidence-chip font-mono" data-posting-id="{{ pid }}">{{ pid }}</button>
+    {% endfor %}
+    {% if posting_ids|length > 4 %}
+    <button type="button" class="evidence-chip font-mono" data-expand-ids="true">+{{ posting_ids|length - 4 }} more</button>
+    {% endif %}
+  </div>
+</article>

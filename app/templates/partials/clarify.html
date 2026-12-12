@@ -1,0 +1,39 @@
+<div class="glass panel-pause p-4" id="clarify-panel" tabindex="-1">
+  <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+    <div>
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <i class="bi bi-question-circle text-warn"></i>
+        <h2 class="h6 mb-0 fw-semibold">Clarification needed</h2>
+        {% if attempt == 1 %}
+        <span class="chip tag-med">1 follow-up allowed</span>
+        {% else %}
+        <span class="chip tag-low">Final follow-up</span>
+        {% endif %}
+      </div>
+      {% if ambiguity %}
+      <p class="small text-muted mb-0">{{ ambiguity }}</p>
+      {% endif %}
+    </div>
+  </div>
+  <form id="clarify-form" novalidate>
+    {% for q in questions %}
+    <div class="mb-3">
+      <label class="form-label small fw-medium" for="clarify-q-{{ loop.index0 }}">{{ loop.index }}. {{ q }}</label>
+      <input
+        type="text"
+        class="form-control glass-input"
+        id="clarify-q-{{ loop.index0 }}"
+        name="answer_{{ loop.index0 }}"
+        placeholder="Enter specific answer..."
+        autocomplete="off"
+      />
+    </div>
+    {% endfor %}
+    <div class="d-flex justify-content-between align-items-center pt-2">
+      <span class="small text-faint">Submit enables once at least one answer is filled.</span>
+      <button type="submit" class="btn btn-primary btn-accent" id="clarify-submit-btn" disabled>
+        <i class="bi bi-send me-1"></i>Resume search
+      </button>
+    </div>
+  </form>
+</div>

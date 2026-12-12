@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Talent Market Scout Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div class="console-shell">
+    <!-- Sticky Top Bar -->
+    <header class="topbar glass px-3 py-2 mb-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+          <div class="brand-mark d-flex align-items-center gap-2">
+            <i class="bi bi-compass text-accent fs-5"></i>
+            <span class="fw-semibold">Talent Market Scout</span>
+          </div>
+          <span class="vr opacity-25 d-none d-sm-inline"></span>
+          <span id="top-run-title" class="text-truncate fw-medium text-muted-custom">Ready for search</span>
+          <span id="top-thread-chip" class="chip tag-low font-mono d-none" title="Active LangGraph thread_id">
+            <i class="bi bi-diagram-3 me-1"></i><span id="top-thread-text"></span>
+          </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <div class="sse-status d-flex align-items-center gap-2 px-2 py-1">
+            <span id="live-dot" class="live-dot idle" aria-hidden="true"></span>
+            <span id="live-status-text" class="small fw-medium">Idle</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-subtle" id="btn-replay" disabled title="Replay SSE stream from seq 0">
+            <i class="bi bi-arrow-clockwise me-1"></i>Replay
+          </button>
+          <button type="button" class="btn btn-sm btn-subtle" id="btn-open-postings" disabled data-bs-toggle="offcanvas" data-bs-target="#postings-drawer">
+            <i class="bi bi-table me-1"></i>Postings
+          </button>
+          <button type="button" class="btn btn-sm btn-subtle" id="btn-toggle-launcher" aria-expanded="true" aria-controls="launcher-card">
+            <i class="bi bi-plus-lg me-1"></i>New search
+          </button>
+          <button type="button" class="btn btn-sm btn-subtle" id="btn-theme-toggle" aria-label="Toggle dark mode">
+            <i class="bi bi-moon-stars" id="theme-icon"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Collapsible Run Composer -->
+    <section id="launcher-card" class="glass p-3 mb-3">
+      <form id="start-run-form" class="row g-2 align-items-end">
+        <div class="col-md-3 col-sm-6">
+          <label class="form-label small fw-medium mb-1" for="input-role">Target role</label>
+          <input type="text" class="form-control form-control-sm glass-input" id="input-role" placeholder="e.g. Data Analyst or Engineer" required />
+        </div>
+        <div class="col-md-3 col-sm-6">
+          <label class="form-label small fw-medium mb-1" for="input-location">Location</label>
+          <input type="text" class="form-control form-control-sm glass-input" id="input-location" placeholder="e.g. Bangalore or Texas" />
+        </div>
+        <div class="col-md-2 col-sm-4">
+          <label class="form-label small fw-medium mb-1" for="input-seniority">Seniority</label>
+          <input type="text" class="form-control form-control-sm glass-input" id="input-seniority" placeholder="Optional" />
+        </div>
+        <div class="col-md-1 col-sm-4">
+          <label class="form-label small fw-medium mb-1" for="input-mode">Mode</label>
+          <select class="form-select form-select-sm glass-input" id="input-mode">
+            <option value="">Any</option>
+            <option value="remote">Remote</option>
+            <option value="hybrid">Hybrid</option>
+            <option value="onsite">Onsite</option>
+          </select>
+        </div>
+        <div class="col-md-1 col-sm-4">
+          <label class="form-label small fw-medium mb-1" for="input-currency">Currency</label>
+          <input type="text" maxlength="3" class="form-control form-control-sm glass-input font-mono" id="input-currency" placeholder="Auto" />
+        </div>
+        <div class="col-md-2 d-grid">
+          <button type="submit" class="btn btn-primary btn-accent btn-sm" id="btn-start-run">
+            <i class="bi bi-play-fill me-1"></i>Start run
+          </button>
+        </div>
+      </form>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top-subtle">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="small text-faint">Presets:</span>
+          <button type="button" class="btn-chip preset-btn" data-role="Data Analyst" data-location="Bangalore">Data Analyst · Bangalore</button>
+          <button type="button" class="btn-chip preset-btn" data-role="Engineer" data-location="Texas">Engineer · Texas (Pause test)</button>
+          <button type="button" class="btn-chip preset-btn" data-role="Machine Learning Engineer" data-location="Berlin" data-seniority="Mid">ML Engineer · Berlin</button>
+        </div>
+        <div class="d-flex align-items-center gap-2" id="recent-runs-wrap">
+          <label class="small text-faint mb-0" for="recent-runs-select">Saved SQLite runs:</label>
+          <select id="recent-runs-select" class="form-select form-select-sm glass-input font-mono" style="width:auto; min-width:210px;">
+            <option value="">Select persisted run...</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Six-Segment Progress Rail (No Glass) -->
+    <nav class="progress-rail mb-3" aria-label="Execution stages">
+      <div class="rail-seg" data-stage="intake"><span class="rail-dot"></span><span>Intake</span></div>
+      <div class="rail-seg" data-stage="clarify"><span class="rail-dot"></span><span>Clarify</span></div>
+      <div class="rail-seg" data-stage="plan"><span class="rail-dot"></span><span>Plan</span></div>
+      <div class="rail-seg" data-stage="fetch"><span class="rail-dot"></span><span>Fetch</span></div>
+      <div class="rail-seg" data-stage="analyse"><span class="rail-dot"></span><span>Analyse</span></div>
+      <div class="rail-seg" data-stage="brief"><span class="rail-dot"></span><span>Brief</span></div>
+    </nav>
+
+    <!-- Main 2-Column Workspace Grid -->
+    <main class="workspace-grid">
+      <!-- Left Column: Timeline OR In-Place Pause Panel -->
+      <section class="timeline-col glass p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-activity text-accent"></i>
+            <h1 class="h6 mb-0 fw-semibold">Execution stream</h1>
+            <span id="event-count-badge" class="chip tag-low font-mono">0 events</span>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <div id="batch-matrix" class="batch-matrix d-none" title="Parallel analyze_batch cells"></div>
+            <button type="button" class="btn btn-sm btn-subtle d-none" id="btn-toggle-pause-log">
+              <i class="bi bi-list-ul me-1"></i>View log
+            </button>
+          </div>
+        </div>
+
+        <!-- In-Place Interrupt Container (replaces timeline cards cleanly on pause) -->
+        <div id="pause-slot" class="d-none mb-2" tabindex="-1"></div>
+
+        <!-- Timeline Feed -->
+        <div id="timeline-shell" class="timeline-shell">
+          <div class="d-flex justify-content-center mb-2 d-none" id="collapse-bar">
+            <button type="button" class="btn btn-sm btn-subtle font-mono" id="btn-show-earlier"></button>
+          </div>
+          <div id="timeline-cards" class="timeline-cards" role="log" aria-live="polite" aria-label="Live graph execution timeline">
+            <div class="empty-state text-center py-5 text-muted-custom" id="timeline-empty">
+              <i class="bi bi-broadcast fs-2 d-block mb-2 opacity-50"></i>
+              <p class="mb-1 fw-medium">No active execution stream</p>
+              <p class="small text-faint mb-0">Start a search or select a persisted SQLite thread to stream LangGraph nodes in real time.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary btn-accent jump-pill d-none" id="btn-jump-latest">
+            <i class="bi bi-arrow-down me-1"></i>Jump to latest
+          </button>
+        </div>
+      </section>
+
+      <!-- Right Column: Brief Assembling Live -->
+      <aside class="brief-col glass p-3" id="brief-panel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-bar-graph text-accent"></i>
+            <h2 class="h6 mb-0 fw-semibold">Market brief</h2>
+          </div>
+          <span id="brief-outlook-chip" class="chip tag-low">Waiting</span>
+        </div>
+
+        <!-- Download Bar on brief_ready -->
+        <div id="brief-downloads" class="d-flex flex-wrap gap-2 mb-3 d-none">
+          <a id="download-json-link" class="btn btn-sm btn-primary btn-accent flex-fill text-center" href="#" download>
+            <i class="bi bi-filetype-json me-1"></i>Download JSON
+          </a>
+          <a id="download-md-link" class="btn btn-sm btn-subtle flex-fill text-center" href="#" download>
+            <i class="bi bi-markdown me-1"></i>Download Markdown
+          </a>
+        </div>
+
+        <!-- Summary Slot -->
+        <div class="brief-subcard p-3 mb-2" id="slot-summary">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-medium text-muted-custom">Executive summary</span>
+            <span id="summary-status" class="small text-faint">Pending</span>
+          </div>
+          <div id="brief-summary-body" class="small">
+            <div class="skeleton-line w-100 mb-1"></div>
+            <div class="skeleton-line w-75"></div>
+          </div>
+        </div>
+
+        <!-- Salary Band & 20-Bucket SVG Histogram Slot -->
+        <div class="brief-subcard p-3 mb-2" id="slot-salary">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-medium text-muted-custom">Compensation spread</span>
+            <span id="salary-band-label" class="font-mono small text-muted-custom">--</span>
+          </div>
+          <div id="salary-histogram" class="histogram-box mt-2">
+            <div class="skeleton-hist"></div>
+          </div>
+          <div id="salary-caption" class="small text-faint mt-1">Waiting for disclosed pay metrics</div>
+        </div>
+
+        <!-- Grounded Insights Slots -->
+        <div class="mb-2">
+          <div class="d-flex justify-content-between align-items-center mb-1 px-1">
+            <span class="small fw-medium text-muted-custom">Evidence-backed insights</span>
+            <span id="insights-count-label" class="small font-mono text-faint">0/3</span>
+          </div>
+          <div id="brief-insights-list">
+            <div class="brief-subcard p-3 mb-2 skeleton-card">
+              <div class="skeleton-line w-50 mb-2"></div>
+              <div class="skeleton-line w-100 mb-1"></div>
+              <div class="skeleton-line w-75"></div>
+            </div>
+            <div class="brief-subcard p-3 mb-2 skeleton-card">
+              <div class="skeleton-line w-50 mb-2"></div>
+              <div class="skeleton-line w-100 mb-1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lead Skills & Assumptions -->
+        <div class="brief-subcard p-3 mb-2" id="slot-skills">
+          <div class="small fw-medium text-muted-custom mb-2">Lead skills</div>
+          <div id="brief-skills-list" class="d-flex flex-wrap gap-1">
+            <span class="chip tag-low">Awaiting analysis</span>
+          </div>
+        </div>
+
+        <div class="brief-subcard p-3" id="slot-run-notes">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-medium text-muted-custom">Run traceability</span>
+            <span id="notes-metrics" class="font-mono small text-faint">--</span>
+          </div>
+          <ul id="brief-assumptions-list" class="small text-muted-custom ps-3 mb-0">
+            <li class="text-faint">Assumptions and counts populate upon synthesis.</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Evidence Postings Drill-Down Offcanvas -->
+  <div class="offcanvas offcanvas-end glass-drawer" tabindex="-1" id="postings-drawer" aria-labelledby="postings-drawer-label">
+    <div class="offcanvas-header border-bottom-subtle">
+      <div>
+        <h5 class="offcanvas-title h6 fw-semibold mb-0" id="postings-drawer-label">
+          <i class="bi bi-database-check me-1 text-accent"></i>Evidence postings drill-down
+        </h5>
+        <span id="postings-filter-badge" class="small font-mono text-faint"></span>
+      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column gap-3">
+      <div class="row g-2 align-items-center">
+        <div class="col-6">
+          <input type="search" class="form-control form-control-sm glass-input" id="postings-search" placeholder="Search title, company, id..." />
+        </div>
+        <div class="col-4">
+          <input type="text" class="form-control form-control-sm glass-input" id="postings-skill" placeholder="Filter skill..." />
+        </div>
+        <div class="col-2 form-check form-switch m-0">
+          <input class="form-check-input" type="checkbox" id="postings-disclosed" />
+          <label class="form-check-label small" for="postings-disclosed">Pay</label>
+        </div>
+      </div>
+      <div class="d-flex justify-content-between align-items-center">
+        <span id="postings-total-label" class="small font-mono text-muted-custom">0 postings</span>
+        <button type="button" class="btn btn-sm btn-subtle d-none" id="btn-clear-id-filter">Clear ID filter</button>
+      </div>
+      <div id="postings-list" class="flex-grow-1 overflow-auto d-flex flex-column gap-2"></div>
+      <div class="d-flex justify-content-between align-items-center pt-2 border-top-subtle">
+        <button type="button" class="btn btn-sm btn-subtle" id="postings-prev" disabled>Previous</button>
+        <span id="postings-page-label" class="small font-mono text-muted-custom">Page 1</span>
+        <button type="button" class="btn btn-sm btn-subtle" id="postings-next" disabled>Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+  <script src="/static/js/render.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

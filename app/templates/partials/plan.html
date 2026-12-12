@@ -1,0 +1,48 @@
+<div class="glass panel-pause p-4" id="plan-panel" tabindex="-1">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center gap-2">
+      <i class="bi bi-sliders text-warn"></i>
+      <h2 class="h6 mb-0 fw-semibold">Review search plan</h2>
+    </div>
+    <span class="chip tag-med">Awaiting approval</span>
+  </div>
+  <form id="plan-form">
+    <div class="mb-3">
+      <label class="form-label small fw-medium">Title variants</label>
+      <div class="d-flex flex-wrap gap-2 mb-2" id="plan-variants-tags">
+        {% for v in plan.title_variants %}
+        <span class="chip tag-low">{{ v }}</span>
+        {% endfor %}
+      </div>
+      <div class="input-group input-group-sm">
+        <input type="text" class="form-control glass-input" id="plan-variant-input" placeholder="Add title variant..." />
+        <button type="button" class="btn btn-outline-secondary" id="plan-variant-add">Add</button>
+      </div>
+    </div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-6">
+        <label class="form-label small fw-medium" for="plan-location">Location</label>
+        <input type="text" class="form-control glass-input" id="plan-location" value="{{ plan.location }}" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-medium" for="plan-days">Days old</label>
+        <input type="number" min="1" max="365" class="form-control glass-input font-mono" id="plan-days" value="{{ plan.days_old }}" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-medium" for="plan-target">Target</label>
+        <input type="number" min="10" max="300" class="form-control glass-input font-mono" id="plan-target" value="{{ plan.target_count }}" />
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-medium" for="plan-currency">Currency</label>
+        <input type="text" maxlength="3" class="form-control glass-input font-mono" id="plan-currency" value="{{ plan.target_currency }}" />
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 justify-content-end pt-2">
+      <button type="button" class="btn btn-outline-danger btn-sm" id="plan-cancel-btn">Cancel</button>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="plan-edit-btn">Approve with edits</button>
+      <button type="button" class="btn btn-primary btn-accent btn-sm" id="plan-approve-btn">
+        <i class="bi bi-check2-circle me-1"></i>Approve
+      </button>
+    </div>
+  </form>
+</div>

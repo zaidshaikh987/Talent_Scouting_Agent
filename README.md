@@ -3,7 +3,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangGraph StateGraph](https://img.shields.io/badge/LangGraph-StateGraph%20%2B%20HITL-1C3C3C)](https://langchain-ai.github.io/langgraph/)
 [![Pydantic v2](https://img.shields.io/badge/Pydantic-v2%20StrictModel-E92063)](https://docs.pydantic.dev/)
-[![Test Suite](https://img.shields.io/badge/Tests-146%20Passing%20%7C%2091%25%20Strict%20Cov-2EA44F)](tests/)
+[![Test Suite](https://img.shields.io/badge/Tests-149%20Passing%20%7C%2091%25%20Strict%20Cov-2EA44F)](tests/)
 
 > **A human-in-the-loop LangGraph & LangChain agent that turns an ambiguous hiring request into an evidence-backed JSON + Markdown market brief** — open job volume and 7-day recency, normalized annual compensation (`p25`, median, `p75`, disclosure share) in a single currency, canonicalized skills counted once per posting, hiring outlook, and full `posting_ids` provenance.
 
@@ -77,8 +77,8 @@ make check              # Run ruff, black --check, mypy, offline pytest, and >=9
 ```powershell
 Copy-Item .env.example .env
 .\.venv\Scripts\pip.exe install -r requirements.txt
-.\.venv\Scripts\python.exe -m talent_scout.cli        # Headless CLI
-.\.venv\Scripts\python.exe -m talent_scout.cli --ui   # Gradio Web UI (http://127.0.0.1:7860/)
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000   # Live SSE Glass Console + SQLite ./runs.db
+.\.venv\Scripts\python.exe -m talent_scout.cli --ui                              # Legacy Gradio Web UI (http://127.0.0.1:7860/)
 ```
 
 ### Additional CLI & Verification Commands
@@ -87,8 +87,8 @@ Copy-Item .env.example .env
 # Headless non-interactive sample invocation
 python -m talent_scout.cli --role "Data Analyst" --location "Bangalore" --auto-approve
 
-# Launch minimal mobile-responsive Gradio UI (handles pauses + reload recovery via thread_id)
-python -m talent_scout.cli --ui
+# Launch local-first FastAPI + Bootstrap SSE Console (persists pauses across restarts in ./runs.db)
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # Run weighted 46-point offline acceptance scoreboard
 python scripts/acceptance_report.py
@@ -128,8 +128,8 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 ## Verification & Quality Gates
 
 - **`ruff check .` & `black --check .`**: Zero lint or formatting violations.
-- **`mypy`**: Strict type-checking clean across all `23` source files in `talent_scout/`.
-- **`pytest -m "not live"`**: `146 passed` offline unit, graph, HITL resume, resilience, UI/CLI, architecture anti-cheat, and acceptance tests (`89.65%` total coverage, `91%` strict coverage across `nodes/`, `tools/`, `graph.py`).
+- **`mypy` & `mypy app --strict`**: Strict type-checking clean across all `23` files in `talent_scout/` and `5` modules in `app/`.
+- **`pytest -m "not live"`**: `149 passed` offline unit, graph, HITL resume, resilience, UI/CLI, FastAPI SSE + SQLite restart-recovery, architecture anti-cheat, and acceptance tests (`89.72%` total coverage, `91%` strict coverage across `nodes/`, `tools/`, `graph.py`).
 - **`python scripts/acceptance_report.py`**: Internal offline invariant suite (`46 / 46` weighted checks across salary period inference, percentile integrity, evidence traceability, skill cohort splitting, render honesty, assumption hygiene, and committed sample integrity).
 
 ---

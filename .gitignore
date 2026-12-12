@@ -9,4 +9,6 @@ htmlcov/
 .coverage
 logs/
 samples/*/raw/
+runs.db*
+run_outputs/
 *.pdf
