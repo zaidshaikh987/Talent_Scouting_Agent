@@ -17,6 +17,7 @@ from talent_scout.config import (
 )
 from talent_scout.llm import get_chat_model, invoke_structured, load_prompt
 from talent_scout.logging import get_logger, set_log_context
+from talent_scout.nodes.analyze import is_suppressed_assumption
 from talent_scout.schemas import (
     BriefDraft,
     ConfidenceLevel,
@@ -128,6 +129,16 @@ def _skill_matches_text(skill: SkillCount, text: str) -> bool:
     return False
 
 
+def _enforce_salary_band(merged: MergedAnalysis) -> SalaryBand:
+    """Derive recommendations.salary_band deterministically from p25 and p75."""
+    comp = merged.compensation
+    if comp.n_disclosed == 0:
+        return SalaryBand(currency=comp.currency)
+    if comp.annual_p25 is not None and comp.annual_p75 is not None:
+        return SalaryBand(min=comp.annual_p25, max=comp.annual_p75, currency=comp.currency)
+    return SalaryBand(min=comp.annual_min, max=comp.annual_max, currency=comp.currency)
+
+
 def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalysis) -> BriefDraft:
     """Validate summary length, evidence IDs, confidence downgrades, and thin-data guards."""
     n_sent = _count_sentences(draft.summary)
@@ -136,6 +147,8 @@ def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalys
 
     fixed_insights: list[Insight] = []
     for ins in draft.insights:
+        if merged.total_postings > 0 and ins.n_postings == 0:
+            raise ValueError("Insights on a non-empty corpus cannot have n_postings == 0.")
         missing_ids = [pid for pid in ins.posting_ids if pid not in valid_ids]
         if missing_ids:
             raise ValueError(f"Insight references unknown posting_ids: {missing_ids}")
@@ -154,20 +167,17 @@ def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalys
         update={
             "lead_skills": _canonicalize_lead_skills(
                 draft.recommendations.lead_skills, merged.skills
-            )
+            ),
+            "salary_band": _enforce_salary_band(merged),
         }
     )
-    if merged.compensation.n_disclosed == 0:
-        rec = rec.model_copy(
-            update={"salary_band": SalaryBand(currency=merged.compensation.currency)}
-        )
     return draft.model_copy(
         update={"insights": fixed_insights, "outlook": outlook, "recommendations": rec}
     )
 
 
 def _format_comp_insight_text(merged: MergedAnalysis) -> str:
-    """Format deterministic compensation text with median, middle 50% (p25-p75), and share %."""
+    """Format deterministic compensation text with p25, median, p75, and disclosure share %."""
     comp = merged.compensation
     denom, pct = _comp_denom_and_pct(merged)
     if merged.total_postings == 0:
@@ -179,14 +189,14 @@ def _format_comp_insight_text(merged: MergedAnalysis) -> str:
         and comp.annual_p75 is not None
     ):
         return (
-            f"Disclosed annual pay appears in {pct:.1f}% ({comp.n_disclosed}/{denom}) of postings: "
-            f"median {comp.annual_median:,.0f} {comp.currency}, "
-            f"middle 50% (25th-75th percentile) {comp.annual_p25:,.0f}-{comp.annual_p75:,.0f} "
-            f"{comp.currency}."
+            f"Disclosed: {comp.n_disclosed} of {denom} ({pct:.1f}%): "
+            f"25th percentile {comp.annual_p25:,.0f} {comp.currency}, "
+            f"Median {comp.annual_median:,.0f} {comp.currency}, "
+            f"75th percentile {comp.annual_p75:,.0f} {comp.currency}."
         )
     return (
-        f"Pay disclosure share is {pct:.1f}% (0/{denom}); median and middle 50% (25th-75th "
-        f"percentile) annual pay in {comp.currency} are unavailable."
+        f"Disclosed: 0 of {denom} (0.0%); 25th percentile, Median, and 75th percentile "
+        f"annual pay in {comp.currency} are unavailable."
     )
 
 
@@ -206,6 +216,7 @@ def _ground_comp_insight(ins: Insight, merged: MergedAnalysis) -> tuple[str, lis
             new_n = len(comp.disclosed_posting_ids)
         has_all_comp = (
             "%" in new_text
+            and "median" in new_text.lower()
             and _num_present(new_text, comp.annual_p25)
             and _num_present(new_text, comp.annual_median)
             and _num_present(new_text, comp.annual_p75)
@@ -226,12 +237,11 @@ def _ground_comp_insight(ins: Insight, merged: MergedAnalysis) -> tuple[str, lis
 
 def _ground_skill_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[str], int]:
     """Bind skills insight to exact matched skill posting IDs."""
-    matched = [sk for sk in merged.skills if sk.posting_ids and _skill_matches_text(sk, ins.text)]
+    tracked = [sk for sk in merged.skills if sk.posting_ids]
+    matched = [sk for sk in tracked if _skill_matches_text(sk, ins.text)]
     if len(matched) == 1:
         sk = matched[0]
-        if set(ins.posting_ids) != set(sk.posting_ids):
-            return list(sk.posting_ids), len(sk.posting_ids)
-        return list(ins.posting_ids), ins.n_postings
+        return list(sk.posting_ids), len(sk.posting_ids)
     if len(matched) > 1:
         union_ids: list[str] = []
         seen_u: set[str] = set()
@@ -240,10 +250,11 @@ def _ground_skill_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[st
                 if pid not in seen_u:
                     seen_u.add(pid)
                     union_ids.append(pid)
-        if set(ins.posting_ids) != set(union_ids):
-            n_back = ins.n_postings if 0 < ins.n_postings <= len(union_ids) else len(union_ids)
-            return union_ids, n_back
-    return list(ins.posting_ids), ins.n_postings
+        return union_ids, len(union_ids)
+    if tracked:
+        lead = tracked[0]
+        return list(lead.posting_ids), len(lead.posting_ids)
+    return list(ins.posting_ids), len(ins.posting_ids) if ins.posting_ids else ins.n_postings
 
 
 def _ground_demand_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[str], int]:
@@ -264,26 +275,22 @@ def _ground_demand_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[s
         None,
     )
     if emp_match is not None:
-        ids = (
-            list(emp_match.posting_ids)
-            if set(ins.posting_ids) != set(emp_match.posting_ids)
-            else list(ins.posting_ids)
-        )
-        return ids, ins.n_postings
+        if set(ins.posting_ids) == set(emp_match.posting_ids):
+            return list(ins.posting_ids), len(ins.posting_ids)
+        ids = list(emp_match.posting_ids)
+        return ids, len(ids)
     if (
         merged.demand.recent_posting_ids
         and ins.n_postings == merged.demand.n_recent_7d
         and not total_mentioned
     ):
-        ids = (
-            list(merged.demand.recent_posting_ids)
-            if set(ins.posting_ids) != set(merged.demand.recent_posting_ids)
-            else list(ins.posting_ids)
-        )
-        return ids, ins.n_postings
-    if set(ins.posting_ids) != set(rel_ids):
-        return list(rel_ids), len(rel_ids)
-    return list(ins.posting_ids), ins.n_postings
+        if set(ins.posting_ids) == set(merged.demand.recent_posting_ids):
+            return list(ins.posting_ids), len(ins.posting_ids)
+        ids = list(merged.demand.recent_posting_ids)
+        return ids, len(ids)
+    if set(ins.posting_ids) == set(rel_ids):
+        return list(ins.posting_ids), len(ins.posting_ids)
+    return list(rel_ids), len(rel_ids)
 
 
 def _ground_insight(ins: Insight, merged: MergedAnalysis, *, is_fallback: bool) -> Insight:
@@ -362,7 +369,7 @@ def _synthesize_missing_dimension(
         comp_pids = (
             list(comp.disclosed_posting_ids or all_pids) if comp.n_disclosed > 0 else all_pids
         )
-        n_back = comp.n_disclosed if comp.n_disclosed > 0 else len(comp_pids)
+        n_back = len(comp_pids)
         return Insight(
             text=_format_comp_insight_text(merged),
             confidence="Low" if is_fallback else confidence_floor(n_back),
@@ -374,7 +381,7 @@ def _synthesize_missing_dimension(
     if merged.skills:
         lead = merged.skills[0]
         sk_pids = list(lead.posting_ids or all_pids)
-        n_sk = len(lead.posting_ids) if lead.posting_ids else lead.n_postings
+        n_sk = len(sk_pids)
         return Insight(
             text=f"{lead.canonical} is the leading skill, appearing in {lead.n_postings} postings.",
             confidence="Low" if is_fallback else confidence_floor(n_sk),
@@ -385,9 +392,9 @@ def _synthesize_missing_dimension(
         )
     return Insight(
         text=f"No recurring standardized technical skills matched across {n} postings.",
-        confidence="Low" if is_fallback else confidence_floor(n),
+        confidence="Low" if is_fallback else confidence_floor(len(all_pids)),
         confidence_reason=reason_note,
-        n_postings=n,
+        n_postings=len(all_pids),
         posting_ids=all_pids,
         dimension="skills",
     )
@@ -423,7 +430,8 @@ def _finalize_grounded_draft(
         update={
             "lead_skills": _canonicalize_lead_skills(
                 draft.recommendations.lead_skills, merged.skills
-            )
+            ),
+            "salary_band": _enforce_salary_band(merged),
         }
     )
     return draft.model_copy(update={"insights": grounded, "recommendations": rec})
@@ -566,7 +574,7 @@ def _collect_run_assumptions(
     deduped: dict[str, str] = {}
     for item in raw_items:
         clean = item.strip()
-        if clean and clean.lower() not in deduped:
+        if clean and not is_suppressed_assumption(clean) and clean.lower() not in deduped:
             deduped[clean.lower()] = clean
     return sorted(deduped.values())
 
@@ -639,6 +647,48 @@ def render_json(brief: MarketBrief) -> str:
     return brief.model_dump_json(indent=2) + "\n"
 
 
+def _extract_comp_markdown_lines(brief: MarketBrief) -> list[str]:
+    """Render p25, median, p75, and disclosure share lines for Markdown output."""
+    band = brief.recommendations.salary_band
+    curr = band.currency
+    n_total = brief.run_notes.postings_analysed
+    comp_ins = next((ins for ins in brief.insights if ins.dimension == "compensation"), None)
+
+    if band.min is None and band.max is None:
+        return [
+            "  - 25th percentile: unavailable",
+            "  - Median: unavailable",
+            "  - 75th percentile: unavailable",
+            f"  - Disclosed: 0 of {n_total} (0.0%)",
+        ]
+
+    p25_str = f"{band.min:,.0f} {curr}" if band.min is not None else "unavailable"
+    p75_str = f"{band.max:,.0f} {curr}" if band.max is not None else "unavailable"
+
+    med_val: float | None = None
+    search_texts = [comp_ins.text if comp_ins else "", brief.summary]
+    for txt in search_texts:
+        match = re.search(r"\bmedian\b[^.\d\n]*([\d,]+(?:\.\d+)?)", txt, flags=re.IGNORECASE)
+        if match:
+            med_val = float(match.group(1).replace(",", ""))
+            break
+    if med_val is None and band.min is not None and band.max is not None and band.min == band.max:
+        med_val = band.min
+    med_str = f"{med_val:,.0f} {curr}" if med_val is not None else "unavailable"
+
+    n_disclosed = 0
+    if comp_ins is not None:
+        dis_match = re.search(r"\bDisclosed:\s*(\d+)\s+of\s+\d+", comp_ins.text)
+        n_disclosed = int(dis_match.group(1)) if dis_match else comp_ins.n_postings
+    pct = (n_disclosed / n_total * 100.0) if n_total > 0 else 0.0
+    return [
+        f"  - 25th percentile: {p25_str}",
+        f"  - Median: {med_str}",
+        f"  - 75th percentile: {p75_str}",
+        f"  - Disclosed: {n_disclosed} of {n_total} ({pct:.1f}%)",
+    ]
+
+
 def render_markdown(brief: MarketBrief) -> str:
     """Render MarketBrief to deterministic Markdown with spec section order."""
     lines: list[str] = [
@@ -648,9 +698,18 @@ def render_markdown(brief: MarketBrief) -> str:
         brief.summary,
         "",
         "## Insights",
+        "High \u2014 strong, consistent evidence across many postings; safe to share",
+        "Medium \u2014 partial or mixed evidence; share with a caveat",
+        "Low \u2014 thin evidence; directional only",
+        "",
     ]
     for ins in brief.insights:
-        ids_str = ", ".join(ins.posting_ids) if ins.posting_ids else "none"
+        if ins.posting_ids:
+            shown = ", ".join(ins.posting_ids[:10])
+            remaining = len(ins.posting_ids) - 10
+            ids_str = f"{shown} +{remaining} more" if remaining > 0 else shown
+        else:
+            ids_str = "none"
         reason_suffix = f" ({ins.confidence_reason})" if ins.confidence_reason else ""
         lines.append(
             f"- **[{ins.dimension.upper()} | {ins.confidence}{reason_suffix}]** "
@@ -674,6 +733,7 @@ def render_markdown(brief: MarketBrief) -> str:
             "## Recommendations",
             f"- **Suggested Title:** {brief.recommendations.title}",
             f"- **Salary Band:** {band_str}",
+            *_extract_comp_markdown_lines(brief),
             f"- **Lead Skills:** {skills_str}",
             "",
             "## Hiring Outlook",

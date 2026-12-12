@@ -37,6 +37,20 @@ _SPAM_PATTERN = re.compile(
     flags=re.IGNORECASE,
 )
 
+SUPPRESSED_ASSUMPTION_SUBSTRINGS: tuple[str, ...] = (
+    "represent legitimate",
+    "are legitimate job",
+    "represent legitimate, verifiable",
+    "appear to be valid corporate",
+    "legitimate job offerings",
+)
+
+
+def is_suppressed_assumption(text: str) -> bool:
+    """Return True when an assumption string is per-batch LLM legitimacy boilerplate."""
+    low = text.lower()
+    return any(sub in low for sub in SUPPRESSED_ASSUMPTION_SUBSTRINGS)
+
 
 def _percentile(sorted_vals: list[float], p: float) -> float:
     """Compute linear-interpolated percentile p in [0, 1] on a non-empty sorted list."""
@@ -324,7 +338,7 @@ def _build_merged_analysis(batches: list[BatchSummary]) -> MergedAnalysis:
             _extend_unique(skill_ids[sk.canonical], skill_seen[sk.canonical], sk.posting_ids)
         for d in b.dropped:
             dropped_map[(d.fingerprint, d.reason)] = d
-        assumptions.update(b.assumptions)
+        assumptions.update(a for a in b.assumptions if not is_suppressed_assumption(a))
 
     top_employers = [
         EmployerCount(name=name, n=cnt, posting_ids=emp_ids[name])

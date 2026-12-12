@@ -321,7 +321,7 @@ def test_brief_enforces_true_ids_all_dimensions_comp_metrics_skill_casing_and_as
     assert "154,960" in dims["compensation"].text
     assert "200,165" in dims["compensation"].text
     assert "40.0%" in dims["compensation"].text
-    assert "4/10" in dims["compensation"].text
+    assert "4 of 10" in dims["compensation"].text
     assert dims["skills"].posting_ids == ai_ids
     assert dims["demand"].posting_ids == all_ids
     assert "Elastic" in dims["demand"].text
@@ -330,3 +330,192 @@ def test_brief_enforces_true_ids_all_dimensions_comp_metrics_skill_casing_and_as
     assert len(snippet_notes) == 1
     assert any("1 duplicate or noise" in a for a in brief.run_notes.assumptions)
     assert any("predicted/estimated" in a.lower() for a in brief.run_notes.assumptions)
+
+
+def test_items_2_3_5_band_bounds_evidence_invariants_and_assumption_suppression() -> None:
+    """Verify salary_band p25/p75 bounds, strict len(ids)==n_postings, non-empty rules, and hygiene."""
+    from talent_scout.nodes.analyze import merge_analysis
+    from talent_scout.schemas import BatchSummary
+
+    all_ids = [f"p-{i}" for i in range(12)]
+    disclosed_ids = ["p-2", "p-5", "p-9"]
+    skill_ids = ["p-1", "p-4", "p-6", "p-10"]
+    merged = MergedAnalysis(
+        total_postings=12,
+        posting_ids=all_ids,
+        demand=DemandStats(
+            n_relevant=12,
+            n_recent_7d=5,
+            recent_posting_ids=all_ids[:5],
+            relevant_posting_ids=all_ids,
+            top_employers=[EmployerCount(name="Acme", n=3, posting_ids=["p-0", "p-1", "p-2"])],
+        ),
+        compensation=CompensationStats(
+            annual_min=90000.0,
+            annual_p25=120000.0,
+            annual_median=150000.0,
+            annual_p75=180000.0,
+            annual_max=210000.0,
+            n_disclosed=3,
+            n_missing=9,
+            currency="USD",
+            disclosed_values=[90000.0, 150000.0, 210000.0],
+            disclosed_posting_ids=disclosed_ids,
+        ),
+        skills=[
+            SkillCount(canonical="Python", n_postings=4, variants=["Python"], posting_ids=skill_ids)
+        ],
+    )
+
+    # Deliberately give median->p75 in draft salary_band; code must replace with exact p25->p75!
+    llm_draft = BriefDraft(
+        summary=(
+            "Observed 12 postings led by Acme across the market. "
+            "Python appears in 4 roles while pay discloses median 150,000 USD."
+        ),
+        insights=[
+            Insight(
+                text="12 active openings observed led by Acme.",
+                confidence="Medium",
+                n_postings=12,
+                posting_ids=all_ids,
+                dimension="demand",
+            ),
+            Insight(
+                text="Python requested in 4 postings.",
+                confidence="Low",
+                n_postings=4,
+                posting_ids=skill_ids,
+                dimension="skills",
+            ),
+            Insight(
+                text="Disclosed: 3 of 12 (25.0%): 25th percentile 120,000 USD, Median 150,000 USD, 75th percentile 180,000 USD.",
+                confidence="Low",
+                n_postings=3,
+                posting_ids=disclosed_ids,
+                dimension="compensation",
+            ),
+        ],
+        recommendations=Recommendations(
+            title="Software Engineer",
+            salary_band=SalaryBand(min=150000.0, max=210000.0, currency="USD"),
+            lead_skills=["Python"],
+        ),
+        outlook="Competitive",
+        outlook_reason="Steady hiring demand.",
+    )
+    cfg = new_thread_config("p8-band-and-hygiene")
+    cfg["configurable"]["llm"] = _FakeSynthLLM([llm_draft])
+
+    # Merge BatchSummary containing suppressed boilerplate phrases + real pipeline assumptions.
+    batch = BatchSummary(
+        batch_index=0,
+        posting_ids=all_ids,
+        demand=merged.demand,
+        compensation=merged.compensation,
+        skills=merged.skills,
+        assumptions=[
+            "All 12 job postings in this batch represent legitimate job openings.",
+            "Postings are legitimate job postings from real employers.",
+            "All postings represent legitimate, verifiable professional hiring.",
+            "Assumed postings appear to be valid corporate role listings.",
+            "Categorized all as legitimate job offerings.",
+            "Converted GBP to USD using static FX rates (1 USD = 0.79 GBP, 1.0 USD).",
+            "Annualized hourly pay using 2080 hours/year (40 hrs/wk x 52 wks).",
+            "Adzuna job descriptions are truncated snippets; extracted skill counts reflect explicit mentions in titles and snippets.",
+        ],
+    )
+    m_out = merge_analysis({"run_id": "r-hyg", "batch_summaries": [batch]})["merged_analysis"]
+    out = synthesize_brief(
+        {
+            "run_id": "r-hyg",
+            "request": HiringRequest(role="Software Engineer", location="Austin, Texas"),
+            "merged_analysis": m_out,
+        },
+        cfg,  # type: ignore[arg-type]
+    )
+    brief: MarketBrief = out["brief"]
+
+    # Item 2 assertions: band.min == p25 and band.max == p75
+    assert brief.recommendations.salary_band.min == 120000.0
+    assert brief.recommendations.salary_band.max == 180000.0
+    assert brief.recommendations.salary_band.min < brief.recommendations.salary_band.max
+
+    # Item 3 assertions: len(ids) == n_postings, pairwise distinct id sets across 3 dimensions
+    by_dim = {ins.dimension: ins for ins in brief.insights}
+    for ins in brief.insights:
+        assert len(ins.posting_ids) == ins.n_postings
+        assert set(ins.posting_ids).issubset(set(all_ids))
+    assert set(by_dim["demand"].posting_ids) != set(by_dim["compensation"].posting_ids)
+    assert set(by_dim["compensation"].posting_ids) != set(by_dim["skills"].posting_ids)
+    assert set(by_dim["demand"].posting_ids) != set(by_dim["skills"].posting_ids)
+
+    # Item 5 assertions: boilerplate suppressed while FX/annualisation/truncation survive
+    suppressed = (
+        "represent legitimate",
+        "are legitimate job",
+        "represent legitimate, verifiable",
+        "appear to be valid corporate",
+        "legitimate job offerings",
+    )
+    for phrase in suppressed:
+        assert all(phrase not in a.lower() for a in brief.run_notes.assumptions)
+    assert any("static fx" in a.lower() for a in brief.run_notes.assumptions)
+    assert any("2080 hours/year" in a.lower() for a in brief.run_notes.assumptions)
+    assert any("truncated snippets" in a.lower() for a in brief.run_notes.assumptions)
+    assert brief.run_notes.assumptions == sorted(set(brief.run_notes.assumptions))
+
+    # Validation edge cases (Item 3 acceptance)
+    with pytest.raises(ValidationError):
+        Insight(
+            text="12 active openings found.",
+            confidence="Low",
+            n_postings=12,
+            posting_ids=[],
+            dimension="demand",
+        )
+
+    zero_in_nonempty = llm_draft.model_copy(
+        update={
+            "insights": [
+                Insight(
+                    text="Zero evidence insight.",
+                    confidence="Low",
+                    n_postings=0,
+                    posting_ids=[],
+                    dimension="demand",
+                )
+            ]
+        }
+    )
+    cfg_zero = new_thread_config("p8-zero-nonempty")
+    cfg_zero["configurable"]["llm"] = _FakeSynthLLM([zero_in_nonempty, zero_in_nonempty])
+    out_zero = synthesize_brief(
+        {
+            "run_id": "r-zn",
+            "request": HiringRequest(role="Engineer", location="Texas"),
+            "merged_analysis": merged,
+        },
+        cfg_zero,  # type: ignore[arg-type]
+    )
+    assert out_zero["fetch_retries"] == 1  # n_postings==0 failed validation twice -> fallback
+
+    # Empty corpus valid -> Hard to fill, Low confidence, band bounds None, no raise
+    empty_merged = _sample_merged(0)
+    cfg_empty = new_thread_config("p8-empty")
+    cfg_empty["configurable"]["llm"] = _FakeSynthLLM(
+        [ValidationError.from_exception_data("BriefDraft", [])]
+    )
+    out_empty = synthesize_brief(
+        {
+            "run_id": "r-e0",
+            "request": HiringRequest(role="Engineer", location="Texas"),
+            "merged_analysis": empty_merged,
+        },
+        cfg_empty,  # type: ignore[arg-type]
+    )
+    b_empty: MarketBrief = out_empty["brief"]
+    assert b_empty.outlook == "Hard to fill"
+    assert all(ins.confidence == "Low" for ins in b_empty.insights)
+    assert b_empty.recommendations.salary_band.min is None
+    assert b_empty.recommendations.salary_band.max is None

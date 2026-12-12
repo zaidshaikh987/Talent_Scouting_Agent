@@ -128,3 +128,99 @@ def test_tp9_4_rendering_twice_is_byte_identical() -> None:
     brief = _sample_brief()
     assert render_json(brief) == render_json(brief)
     assert render_markdown(brief) == render_markdown(brief)
+
+
+def test_markdown_compensation_percentiles_disclosure_confidence_legend_and_id_truncation() -> None:
+    """Verify Items 1, 3, and 4 rendering rules in render_markdown and render_json."""
+    ids_15 = [f"id-{i}" for i in range(15)]
+    ids_5 = [f"comp-{i}" for i in range(5)]
+    brief = MarketBrief(
+        summary=(
+            "Healthy demand with 15 openings observed. "
+            "Five disclosed salaries establish median 1500000 INR."
+        ),
+        insights=[
+            Insight(
+                text="15 active postings observed.",
+                confidence="Medium",
+                n_postings=15,
+                posting_ids=ids_15,
+                dimension="demand",
+            ),
+            Insight(
+                text="Disclosed: 5 of 15 (33.3%): 25th percentile 1,200,000 INR, Median 1,500,000 INR, 75th percentile 1,800,000 INR.",
+                confidence="Low",
+                n_postings=5,
+                posting_ids=ids_5,
+                dimension="compensation",
+            ),
+        ],
+        recommendations=Recommendations(
+            title="Data Analyst",
+            salary_band=SalaryBand(min=1200000.0, max=1800000.0, currency="INR"),
+            lead_skills=["SQL", "Python"],
+        ),
+        outlook="Competitive",
+        outlook_reason="Active demand across multiple firms.",
+        run_notes=RunNotes(postings_analysed=15),
+    )
+
+    md = render_markdown(brief)
+    raw_json = render_json(brief)
+    parsed = json.loads(raw_json)
+
+    # Item 3: brief.json preserves all 15 IDs; brief.md truncates at 10 with "+5 more" (no suffix when <= 10).
+    assert len(parsed["insights"][0]["posting_ids"]) == 15
+    assert "id-9" in md
+    assert "id-10" not in md
+    assert "+5 more" in md
+    assert "comp-4" in md
+    assert "comp-4 +" not in md
+
+    # Item 4: exact three legend lines under ## Insights before the first insight.
+    legend_high = "High \u2014 strong, consistent evidence across many postings; safe to share"
+    legend_med = "Medium \u2014 partial or mixed evidence; share with a caveat"
+    legend_low = "Low \u2014 thin evidence; directional only"
+    assert (
+        md.index("## Insights")
+        < md.index(legend_high)
+        < md.index(legend_med)
+        < md.index(legend_low)
+    )
+    assert md.index(legend_low) < md.index("- **[DEMAND |")
+
+    # Item 1: 25th percentile -> Median -> 75th percentile -> Disclosed line with one decimal place.
+    rec_block = md[md.index("## Recommendations") :]
+    idx_p25 = rec_block.index("25th percentile:")
+    idx_med = rec_block.index("Median:")
+    idx_p75 = rec_block.index("75th percentile:")
+    idx_dis = rec_block.index("Disclosed: 5 of 15 (33.3%)")
+    assert idx_p25 < idx_med < idx_p75 < idx_dis
+    assert "1,200,000 INR" in rec_block
+    assert "1,500,000 INR" in rec_block
+    assert "1,800,000 INR" in rec_block
+
+    # Item 1c: All-missing salary fixture renders 0.0% and unavailable, no raise.
+    missing_brief = brief.model_copy(
+        update={
+            "recommendations": Recommendations(
+                title="Data Analyst",
+                salary_band=SalaryBand(min=None, max=None, currency="INR"),
+                lead_skills=["SQL"],
+            ),
+            "insights": [
+                Insight(
+                    text="Disclosed: 0 of 15 (0.0%); salary metrics unavailable.",
+                    confidence="Medium",
+                    n_postings=15,
+                    posting_ids=ids_15,
+                    dimension="compensation",
+                )
+            ],
+        }
+    )
+    missing_md = render_markdown(missing_brief)
+    assert "Disclosed: 0 of 15 (0.0%)" in missing_md
+    assert "25th percentile: unavailable" in missing_md
+    assert "Median: unavailable" in missing_md
+    assert "75th percentile: unavailable" in missing_md
