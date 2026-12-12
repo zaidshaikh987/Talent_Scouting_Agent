@@ -53,6 +53,18 @@ _SINGLE_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
+_NON_SALARY_AFTER_RE = re.compile(
+    r"^\s*(?:in\s+)?(?:series\s+[a-z]|funding|raised|valuation|revenue|arr|mrr|capital|budget|aum|"
+    r"seed|round|customers|users|downloads|employees|members|followers|sq\.?\s*ft)\b",
+    flags=re.IGNORECASE,
+)
+_SALARY_CONTEXT_RE = re.compile(
+    r"\b(?:salary|compensation|pay(?:ing)?|package|ctc|remuneration|ote|tc|wage|stipend|"
+    r"base|earnings|range|annum|annual(?:ly)?|per\s+year|p\.?a\.?|/\s*(?:yr|year))\b",
+    flags=re.IGNORECASE,
+)
+_MAX_TEXT_ANNUAL_USD = 2_000_000.0
+
 
 def _map_currency(token: str | None, fallback: str) -> str:
     if not token:
@@ -113,6 +125,28 @@ def _has_salary_signal(
     return "," in raw_num and float(raw_num.replace(",", "")) >= 1000.0
 
 
+def _is_plausible_text_salary(
+    text: str,
+    start: int,
+    end: int,
+    val_min: float,
+    val_max: float,
+    curr: str,
+    scale_tok: str | None,
+    period: SalaryPeriod,
+) -> bool:
+    """Reject non-salary funding/revenue figures (e.g. 'EUR 9M') parsed from job descriptions."""
+    if _NON_SALARY_AFTER_RE.match(text[end:]):
+        return False
+    scale = (scale_tok or "").strip().lower()
+    if scale == "m":
+        window = text[max(0, start - 40) : min(len(text), end + 40)]
+        if period == "unknown" and not _SALARY_CONTEXT_RE.search(window):
+            return False
+    max_usd = val_max / STATIC_FX_RATES_TO_USD.get(curr, 1.0)
+    return val_min > 0.0 and max_usd <= _MAX_TEXT_ANNUAL_USD
+
+
 def parse_salary_text(
     text: str,
     *,
@@ -134,6 +168,10 @@ def parse_salary_text(
         if v1 > v2:
             v1, v2 = v2, v1
         curr = _map_currency(c1 or c2, "INR" if "lpa" in (s2 or "").lower() else default_currency)
+        if not _is_plausible_text_salary(
+            text, match.start(), match.end(), v1, v2, curr, s2 or s1, period
+        ):
+            continue
         return v1, v2, curr, (period if period != "unknown" else "annual")
 
     for match in _SINGLE_RE.finditer(text):
@@ -143,6 +181,10 @@ def parse_salary_text(
             continue
         val = _apply_scale(n1, s1)
         curr = _map_currency(c1, "INR" if "lpa" in (s1 or "").lower() else default_currency)
+        if not _is_plausible_text_salary(
+            text, match.start(), match.end(), val, val, curr, s1, period
+        ):
+            continue
         return val, val, curr, (period if period != "unknown" else "annual")
 
     return None, None, default_currency.upper(), "unknown"
@@ -332,6 +374,21 @@ def normalize_posting_salary(
         annual_mid: float | None = round((annual_min + annual_max) / 2.0, 2)
     else:
         annual_mid = annual_min if annual_min is not None else annual_max
+
+    if explicit_period is None and annual_mid is not None:
+        mid_usd = annual_mid / STATIC_FX_RATES_TO_USD.get(target_curr, 1.0)
+        if mid_usd > 2_500_000.0:
+            return NormalizedSalary(
+                currency=target_curr,
+                source_currency=source_curr,
+                period="unknown",
+                is_predicted=is_pred,
+                is_disclosed=False,
+                assumptions=[
+                    "Excluded implausible outlier salary figure (> $2.5M USD equivalent) "
+                    "from compensation statistics."
+                ],
+            )
 
     return NormalizedSalary(
         annual_min=annual_min,

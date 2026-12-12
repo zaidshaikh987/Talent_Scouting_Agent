@@ -320,6 +320,7 @@ class RunNotes(StrictModel):
     postings_analysed: int = Field(default=0, ge=0)
     assumptions: list[str] = Field(default_factory=list)
     retries: int = Field(default=0, ge=0)
+    broaden_attempts: int = Field(default=0, ge=0)
     dropped: int = Field(default=0, ge=0)
 
 

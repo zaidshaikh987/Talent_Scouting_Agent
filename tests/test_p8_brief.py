@@ -604,3 +604,102 @@ def test_split_skill_insights_and_validate_draft_edge_cases() -> None:
     )
     with pytest.raises(ValueError):
         validate_draft(unreasoned_dg, known_ids={f"p{i}" for i in range(8)})
+
+
+def test_zero_disclosed_comp_forced_low_grammar_and_broaden_notes() -> None:
+    """Zero pay disclosure forces Low comp confidence; singular grammar, role filtering, broaden_attempts work."""
+    from talent_scout.nodes.brief import render_markdown, split_skill_insights
+
+    pids = [f"e-{i}" for i in range(16)]
+    merged = MergedAnalysis(
+        total_postings=16,
+        posting_ids=pids,
+        demand=DemandStats(
+            n_relevant=16,
+            n_recent_7d=9,
+            recent_posting_ids=pids[:9],
+            relevant_posting_ids=pids,
+        ),
+        compensation=CompensationStats(
+            n_disclosed=0,
+            n_missing=16,
+            currency="INR",
+        ),
+        skills=[
+            SkillCount(canonical="Embedded Systems", n_postings=11, posting_ids=pids[:11]),
+            SkillCount(canonical="software engineer", n_postings=2, posting_ids=pids[11:13]),
+            SkillCount(canonical="Rust", n_postings=1, posting_ids=[pids[15]]),
+        ],
+    )
+    draft = BriefDraft(
+        summary="Demand shows 16 Embedded Rust roles in Chennai. Zero pay was disclosed.",
+        insights=[
+            Insight(
+                text="16 active postings observed in Chennai.",
+                confidence="Medium",
+                n_postings=16,
+                posting_ids=pids,
+                dimension="demand",
+            ),
+            Insight(
+                text="Disclosed: 0 of 16 (0.0%); pay metrics unavailable.",
+                confidence="Medium",
+                n_postings=16,
+                posting_ids=pids,
+                dimension="compensation",
+            ),
+            Insight(
+                text="Embedded Systems and Rust requested.",
+                confidence="Medium",
+                n_postings=11,
+                posting_ids=pids[:11],
+                dimension="skills",
+            ),
+        ],
+        recommendations=Recommendations(
+            title="Embedded Rust Developer",
+            salary_band=SalaryBand(currency="INR"),
+            lead_skills=["embedded software", "software engineer", "sap", "Rust"],
+        ),
+        outlook="Hard to fill",
+        outlook_reason="Niche embedded Rust supply with zero disclosed salaries.",
+    )
+    cfg = new_thread_config("p8-zero-comp-low")
+    cfg["configurable"]["llm"] = _FakeSynthLLM([draft])
+    out = synthesize_brief(
+        {
+            "run_id": "r-rust",
+            "request": HiringRequest(
+                role="Embedded Rust Developer", location="Chennai", country="in"
+            ),
+            "merged_analysis": merged,
+            "fetch_attempt": 1,
+            "fetch_retries": 0,
+        },
+        cfg,  # type: ignore[arg-type]
+    )
+    brief: MarketBrief = out["brief"]
+    comp_ins = next(ins for ins in brief.insights if ins.dimension == "compensation")
+    assert comp_ins.confidence == "Low"
+    assert "zero" in (comp_ins.confidence_reason or "").lower()
+    assert brief.recommendations.lead_skills == ["Embedded Systems", "SAP", "Rust"]
+    assert brief.run_notes.broaden_attempts == 1
+    rust_ins = next(ins for ins in brief.insights if "Rust" in ins.text)
+    assert "1 posting." in rust_ins.text
+    assert "1 postings" not in rust_ins.text
+    md = render_markdown(brief)
+    assert "- **Broaden Attempts:** 1" in md
+
+    single = split_skill_insights(
+        [
+            Insight(
+                text="Cloud and AI lead.",
+                confidence="Low",
+                n_postings=2,
+                posting_ids=["a", "b"],
+                dimension="skills",
+            )
+        ],
+        skill_ids={"Cloud": ["a"], "AI": ["b"]},
+    )
+    assert all("1 posting." in i.text for i in single)

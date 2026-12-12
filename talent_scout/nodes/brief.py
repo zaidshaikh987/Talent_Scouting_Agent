@@ -34,7 +34,12 @@ from talent_scout.schemas import (
     SkillCount,
 )
 from talent_scout.state import ScoutState
-from talent_scout.tools.skills import canonicalize, has_canonical_skill
+from talent_scout.tools.skills import (
+    canonicalize,
+    format_skill_display,
+    has_canonical_skill,
+    is_role_title_skill,
+)
 
 SYNTHESIS_PROMPT: str = load_prompt("synthesis.md")
 
@@ -72,22 +77,32 @@ def _clamp_insight(ins: Insight) -> Insight:
     return ins
 
 
-def _canonicalize_lead_skills(lead_skills: list[str], corpus_skills: list[SkillCount]) -> list[str]:
-    """Normalize known skill casing in recommendations.lead_skills while preserving order."""
+def _plural(count: int, noun: str = "posting") -> str:
+    """Format singular/plural noun count cleanly."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def _canonicalize_lead_skills(
+    lead_skills: list[str],
+    corpus_skills: list[SkillCount],
+    *,
+    target_role: str = "",
+) -> list[str]:
+    """Normalize known skill casing in recommendations.lead_skills while excluding role titles."""
     corpus_by_low = {sk.canonical.lower(): sk.canonical for sk in corpus_skills}
     cleaned_skills: list[str] = []
     seen_low: set[str] = set()
     for raw in lead_skills:
         trimmed = raw.strip()
-        if not trimmed:
+        if not trimmed or is_role_title_skill(trimmed, target_role):
             continue
         low = trimmed.lower()
         if low in corpus_by_low:
-            canon = corpus_by_low[low]
+            canon = format_skill_display(corpus_by_low[low])
         elif has_canonical_skill(trimmed):
             canon = canonicalize(trimmed)
         else:
-            canon = trimmed
+            canon = format_skill_display(trimmed)
         if canon.lower() not in seen_low:
             seen_low.add(canon.lower())
             cleaned_skills.append(canon)
@@ -226,7 +241,9 @@ def _validate_draft(draft: BriefDraft, valid_ids: set[str], merged: MergedAnalys
     rec = draft.recommendations.model_copy(
         update={
             "lead_skills": _canonicalize_lead_skills(
-                draft.recommendations.lead_skills, merged.skills
+                draft.recommendations.lead_skills,
+                merged.skills,
+                target_role=draft.recommendations.title,
             ),
             "salary_band": _enforce_salary_band(merged),
         }
@@ -371,6 +388,9 @@ def _ground_insight(ins: Insight, merged: MergedAnalysis, *, is_fallback: bool) 
     new_reason = ins.confidence_reason
     if is_fallback:
         new_conf = "Low"
+    elif ins.dimension == "compensation" and merged.compensation.n_disclosed == 0:
+        new_conf = "Low"
+        new_reason = "Zero postings disclosed salary; insufficient pay evidence."
     elif (
         not was_downgraded
         and new_n != ins.n_postings
@@ -434,20 +454,33 @@ def _synthesize_missing_dimension(
             list(comp.disclosed_posting_ids or all_pids) if comp.n_disclosed > 0 else all_pids
         )
         n_back = len(comp_pids)
+        comp_conf: ConfidenceLevel = (
+            "Low" if (is_fallback or comp.n_disclosed == 0) else confidence_floor(n_back)
+        )
+        comp_reason = (
+            "Zero postings disclosed salary; insufficient pay evidence."
+            if (not is_fallback and comp.n_disclosed == 0)
+            else reason_note
+        )
         return Insight(
             text=_format_comp_insight_text(merged),
-            confidence="Low" if is_fallback else confidence_floor(n_back),
-            confidence_reason=reason_note,
+            confidence=comp_conf,
+            confidence_reason=comp_reason,
             n_postings=n_back,
             posting_ids=comp_pids,
             dimension="compensation",
         )
-    if merged.skills:
-        lead = merged.skills[0]
+    skill_candidates = [
+        sk for sk in merged.skills if not is_role_title_skill(sk.canonical, req.role)
+    ]
+    chosen_skills = skill_candidates or list(merged.skills)
+    if chosen_skills:
+        lead = chosen_skills[0]
         sk_pids = list(lead.posting_ids or all_pids)
         n_sk = len(sk_pids)
+        lead_disp = format_skill_display(lead.canonical)
         return Insight(
-            text=f"{lead.canonical} is the leading skill, appearing in {lead.n_postings} postings.",
+            text=f"{lead_disp} is the leading skill, appearing in {_plural(lead.n_postings)}.",
             confidence="Low" if is_fallback else confidence_floor(n_sk),
             confidence_reason=reason_note,
             n_postings=n_sk,
@@ -498,9 +531,9 @@ def split_skill_insights(
                     else None
                 )
                 txt = (
-                    f"{sk_name} appears in {n_cohort} postings."
+                    f"{sk_name} appears in {_plural(n_cohort)}."
                     if n_cohort == len(unique_pids)
-                    else f"{sk_name} appears in {n_cohort} additional distinct postings."
+                    else f"{sk_name} appears in {_plural(n_cohort, 'additional distinct posting')}."
                 )
                 result.append(
                     Insight(
@@ -523,7 +556,7 @@ def split_skill_insights(
         n_cohort = len(cohort)
         txt = ins.text
         if raw_pids and n_cohort < len(raw_pids) and target_name:
-            txt = f"{target_name} appears in {n_cohort} additional distinct postings."
+            txt = f"{target_name} appears in {_plural(n_cohort, 'additional distinct posting')}."
         conf = "Low" if is_fallback else ins.confidence
         floor = confidence_floor(n_cohort)
         if not is_fallback and _CONF_RANK[conf] < _CONF_RANK[floor] and not ins.confidence_reason:
@@ -553,8 +586,14 @@ def _finalize_grounded_draft(
 ) -> BriefDraft:
     """Ground every insight's posting_ids and ensure demand/compensation/skills coverage."""
     skill_id_map: dict[str, list[str]] = {
-        sk.canonical: list(sk.posting_ids) for sk in merged.skills if sk.posting_ids
+        sk.canonical: list(sk.posting_ids)
+        for sk in merged.skills
+        if sk.posting_ids and not is_role_title_skill(sk.canonical, req.role)
     }
+    if not skill_id_map:
+        skill_id_map = {
+            sk.canonical: list(sk.posting_ids) for sk in merged.skills if sk.posting_ids
+        }
     split_insights = split_skill_insights(draft.insights, skill_id_map, is_fallback=is_fallback)
     grounded = [_ground_insight(ins, merged, is_fallback=is_fallback) for ins in split_insights]
     grounded = split_skill_insights(grounded, skill_id_map, is_fallback=is_fallback)
@@ -579,7 +618,9 @@ def _finalize_grounded_draft(
     rec = draft.recommendations.model_copy(
         update={
             "lead_skills": _canonicalize_lead_skills(
-                draft.recommendations.lead_skills, merged.skills
+                draft.recommendations.lead_skills,
+                merged.skills,
+                target_role=draft.recommendations.title,
             ),
             "salary_band": _enforce_salary_band(merged),
         }
@@ -597,7 +638,9 @@ def _fallback_brief_draft(
     n = merged.total_postings
     comp = merged.compensation
     reason_note = "Deterministic fallback brief generated after structured validation failure."
-    top_skills = _canonicalize_lead_skills([s.canonical for s in merged.skills[:5]], merged.skills)
+    top_skills = _canonicalize_lead_skills(
+        [s.canonical for s in merged.skills], merged.skills, target_role=req.role
+    )[:5]
 
     if n == 0:
         summary = (
@@ -785,6 +828,7 @@ def synthesize_brief(state: ScoutState, config: RunnableConfig) -> dict[str, Any
             postings_analysed=merged.total_postings,
             assumptions=assumptions,
             retries=state.get("fetch_retries", 0) + retries,
+            broaden_attempts=state.get("fetch_attempt", 0),
             dropped=dropped_count,
         ),
     )
@@ -898,6 +942,7 @@ def render_markdown(brief: MarketBrief) -> str:
             "## Run Notes",
             f"- **Postings Analysed:** {rn.postings_analysed}",
             f"- **Retries:** {rn.retries}",
+            f"- **Broaden Attempts:** {rn.broaden_attempts}",
             f"- **Dropped:** {rn.dropped}",
             f"- **Questions Asked:** {'; '.join(rn.questions_asked) or 'None'}",
             f"- **Answers Given:** {'; '.join(rn.answers) or 'None'}",

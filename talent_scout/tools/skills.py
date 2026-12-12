@@ -134,6 +134,28 @@ _SKILL_SYNONYMS: dict[str, str] = {
     "apis": "API",
     "google analytics": "Google Analytics",
     "rtos": "RTOS",
+    "sap": "SAP",
+    "erp": "ERP",
+    "crm": "CRM",
+    "salesforce": "Salesforce",
+    "databricks": "Databricks",
+    "ansible": "Ansible",
+    "helm": "Helm",
+    "prometheus": "Prometheus",
+    "grafana": "Grafana",
+    "jenkins": "Jenkins",
+    "github actions": "GitHub Actions",
+    "embedded": "Embedded Systems",
+    "embedded software": "Embedded Systems",
+    "embedded systems": "Embedded Systems",
+    "firmware": "Firmware",
+    "electronics": "Electronics",
+    "virtualization": "Virtualization",
+    "audio": "Audio Processing",
+    "applied science": "Applied Science",
+    "business consulting": "Business Consulting",
+    "product management": "Product Management",
+    "system administration": "System Administration",
 }
 
 # Build longest-first regex for known multi-char aliases; handle single-letter 'R' carefully.
@@ -165,6 +187,35 @@ def canonicalize(raw: str) -> str:
     if cleaned == "R":
         return "R"
     return _SKILL_SYNONYMS.get(cleaned.lower(), cleaned.lower())
+
+
+_ROLE_SUFFIX_RE = re.compile(
+    r"\b(?:engineer|developer|analyst|consultant|architect|manager|director|specialist|"
+    r"scientist|lead|coordinator|intern|administrator)s?$",
+    flags=re.IGNORECASE,
+)
+
+
+def is_role_title_skill(raw: str, target_role: str = "") -> bool:
+    """Return True if a candidate token is a job title rather than a technical/domain skill."""
+    cleaned = " ".join(raw.strip().lower().split())
+    if not cleaned or has_canonical_skill(cleaned):
+        return False
+    role_norm = " ".join(target_role.strip().lower().split())
+    if role_norm and cleaned == role_norm:
+        return True
+    return bool(_ROLE_SUFFIX_RE.search(cleaned))
+
+
+def format_skill_display(raw: str) -> str:
+    """Format a skill for client-ready brief output using canonical or clean Title Case."""
+    canon = canonicalize(raw)
+    if not canon:
+        return ""
+    if has_canonical_skill(canon):
+        return canon
+    words = canon.split()
+    return " ".join(w.upper() if len(w) <= 3 and w.isalpha() else w.capitalize() for w in words)
 
 
 def extract_skills(text: str) -> tuple[list[str], dict[str, list[str]]]:

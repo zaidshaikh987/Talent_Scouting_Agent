@@ -307,3 +307,35 @@ def test_unannotated_and_text_period_inference_branches() -> None:
         ).period
         == "annual"
     )
+
+
+def test_funding_millions_noise_rejected_and_sap_embedded_canonicalized() -> None:
+    """Reject 'EUR 9M Series A' / implausible outlier pay and normalize SAP/Embedded/role titles."""
+    from talent_scout.tools.skills import format_skill_display, is_role_title_skill
+
+    funding_noise = normalize_posting_salary(
+        RawPosting(
+            id="de-fund",
+            title="ML Engineer",
+            description="Join our startup backed by €9M Series A funding building audio AI in Berlin.",
+            currency="EUR",
+        ),
+        target_currency="EUR",
+    )
+    assert funding_noise.is_disclosed is False
+    assert funding_noise.annual_mid is None
+
+    outlier_api = normalize_posting_salary(
+        {"salary_min": 9_000_000.0, "salary_max": 9_000_000.0, "currency": "EUR"},
+        target_currency="EUR",
+    )
+    assert outlier_api.is_disclosed is False
+    assert any("outlier" in a.lower() for a in outlier_api.assumptions)
+
+    assert canonicalize("sap") == "SAP"
+    assert canonicalize("embedded") == "Embedded Systems"
+    assert canonicalize("embedded software") == "Embedded Systems"
+    assert is_role_title_skill("software engineer", "Software Engineer") is True
+    assert is_role_title_skill("business strategy consultant", "Management Consultant") is True
+    assert is_role_title_skill("PostgreSQL", "Software Engineer") is False
+    assert format_skill_display("computer vision") == "Computer Vision"

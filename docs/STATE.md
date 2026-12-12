@@ -1,8 +1,22 @@
 # State Schema & Reducer Reference (`docs/STATE.md`)
 
-Field-by-field contract for [`ScoutState`](../talent_scout/state.py). Every accumulating channel uses a commutative, associative reducer so parallel `Send` branches and interrupt resumptions are order-independent.
+> [!IMPORTANT]
+> Every accumulating field in [`ScoutState`](../talent_scout/state.py) uses a **commutative, associative reducer** so parallel LangGraph `Send` completions and `interrupt()` replays never depend on arrival order.
 
-| field | type | reducer | written by | read by | why it exists | why this reducer (or why overwrite is correct) |
+## Reducer Flow
+
+```mermaid
+flowchart LR
+    P["Parallel Send<br/>analyze_batch[0..n]"] -->|merge_batch_summaries| B["batch_summaries"]
+    F["fetch / dedupe"] -->|merge_by_fingerprint| C["postings (<=300)"]
+    F -->|set_union| S["seen_fingerprints"]
+    C1["clarify (replay-safe)"] -->|set_union| E["recorded_effects"]
+    ALL["all nodes"] -->|append_run_notes| R["run_notes (<=100)"]
+```
+
+## Field-by-Field Contract
+
+| Field | Type | Reducer | Written By | Read By | Why It Exists | Why This Reducer (or Why Overwrite Is Correct) |
 |---|---|---|---|---|---|---|
 | `run_id` | `str` | overwrite | `intake`, CLI/UI entrypoint | all nodes, logging | Unique correlation ID for tracing logs, `samples/<run_id>/`, and idempotency keys | Overwrite is safe because `run_id` is immutable once assigned at run start |
 | `raw_input` | `dict[str, Any]` | overwrite | CLI/UI entrypoint (`ainvoke` input) | `intake` | Raw unvalidated payload submitted by caller or UI form | Set once before graph entry and never mutated afterward; overwrite avoids stale duplicates |
@@ -14,9 +28,9 @@ Field-by-field contract for [`ScoutState`](../talent_scout/state.py). Every accu
 | `plan` | `SearchPlan` | overwrite | `plan_search`, `approve_plan`, `broaden` | `approve_plan`, `fetch_postings`, `dedupe_normalize`, `broaden` | Active query parameters (`title_variants`, `location`, `country`, `days_old`, `target_currency`) | Only one plan is active at a time (`plan_search -> approve_plan -> broaden`); latest widened plan replaces prior |
 | `plan_approved` | `bool` | overwrite | `plan_search`, `approve_plan` | `route_plan` | Gate boolean set by Pause 2 indicating whether user approved or edited the search plan | Boolean state machine flag (`False` on re-draft, `True` on approval); overwrite reflects current gate decision |
 | `raw_postings` | `list[RawPosting]` | overwrite | `fetch_postings` | `dedupe_normalize` | Ephemeral per-fetch batch of typed Adzuna postings from the current `fetch_postings` pass | Overwrite prevents re-scanning prior attempts' raw payloads because deduplicated history already lives in `postings` |
-| `postings` | `list[NormalizedPosting]` | `merge_by_fingerprint` | `dedupe_normalize` | `assess_sufficiency`, `dispatch_batches`, `fan_out_batches`, `synthesize_brief` | Master deduplicated, normalized corpus sorted newest-first and capped at `MAX_POSTINGS` (`300`) | `merge_by_fingerprint` deterministically dedupes across broaden loops using timestamp/salary rank and fingerprint tie-break |
+| `postings` | `list[NormalizedPosting]` | `merge_by_fingerprint` | `dedupe_normalize` | `assess_sufficiency`, `dispatch_batches`, `fan_out_batches`, `synthesize_brief` | Master deduplicated, normalized corpus sorted newest-first and capped at `MAX_POSTINGS` (`300`) | `merge_by_fingerprint` deterministically dedupes across broaden loops using timestamp/salary/ID tie-breakers |
 | `seen_fingerprints` | `set[str]` | `set_union` | `dedupe_normalize` | `dedupe_normalize` | Cumulative SHA-1 content fingerprints already ingested during this run across broaden passes | `set_union` is the sole associative, idempotent growth primitive so previously seen jobs never re-enter `postings` |
-| `fetch_attempt` | `int` | overwrite | `broaden` (default `0`) | `fetch_postings`, `assess_sufficiency`, `broaden`, `route_sufficiency` | Enforced loop-guard counter capping search broadening at `MAX_BROADEN` (`2`) | Single sequential writer (`broaden` increments `+1`); overwrite cleanly represents current attempt index |
+| `fetch_attempt` | `int` | overwrite | `broaden` (default `0`) | `fetch_postings`, `assess_sufficiency`, `broaden`, `route_sufficiency`, `synthesize_brief` | Enforced loop-guard counter capping search broadening at `MAX_BROADEN` (`2`) | Single sequential writer (`broaden` increments `+1`); overwrite cleanly represents current attempt index |
 | `fetch_retries` | `int` | `operator.add` | `fetch_postings`, `synthesize_brief` | `synthesize_brief` | Cumulative count of transport retries (Adzuna Tenacity + structured-output repair retries) | Additive counter sums retries cleanly across broaden loops and synthesis without overwriting earlier retry counts |
 | `api_exhausted` | `bool` | overwrite | `fetch_postings` | caller diagnostics / resilience checks | Indicates whether Adzuna returned an `ApiExhausted` partial result after hitting 429/timeout retry ceiling | Latest fetch pass determines whether current fetch suffered rate-limit/timeout exhaustion |
 | `dropped_records` | `list[DroppedPosting]` | `merge_dropped_records` | `dedupe_normalize`, `merge_analysis` | `synthesize_brief` | Deduplicated log of dropped duplicate fingerprints (from dedupe) and non-job spam (from batch analysis) | Commutative key-deduped merge by `(fingerprint, reason)` preserves all drops cleanly across widen/parallel steps |
