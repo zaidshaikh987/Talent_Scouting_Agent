@@ -23,10 +23,10 @@ Request details:
 
 # Hard Output Contract
 Return a single structured verdict matching the bound output schema. Do not invent missing details or guess unspoken disciplines or cities.
-- Keep `ambiguity` to one short phrase under 15 words (or `""` when clear); output `is_clear` and `questions` first without reasoning text.
-- When `is_clear` is true, `questions` must be empty and `ambiguity` should be an empty string or brief confirmation.
+- **ALWAYS include the `questions` array field in your JSON response**: output `questions=[]` when `is_clear` is true, and output `questions=[...]` with 1 to 3 concrete questions when `is_clear` is false. Never return `is_clear=false` with an omitted or empty `questions` array.
+- Keep `ambiguity` concise (under 15 words, or `""` when clear); output `is_clear` and `questions` first without reasoning text.
 - When `is_clear` is false, `questions` must contain 1 to 3 concrete, answerable questions targeting the exact missing discipline, seniority/scope, or geographic granularity (city vs state/country). Never ask vague catch-all questions like "Tell me more."
-- If `country` is already resolved (not `"unknown"`) and the role specifies a clear domain specialty (e.g. `"Data Analyst"`, `"Data Scientist"`, `"Marine Biologist"`), do not treat city size or optional fields (`seniority`, `work_mode`) as blockers; mark `is_clear` as true directly without asking unnecessary questions.
+- If `country` is already resolved (not `"unknown"`) and the role specifies a clear domain specialty or recognized industry shorthand (e.g. `"Data Analyst"`, `"Data Scientist"`, `"SDE-1"`, `"Software Engineer"`, `"Marine Biologist"`), do not treat city size, tech stack preferences, or optional fields (`seniority`, `work_mode`) as blockers; mark `is_clear` as true directly with `questions=[]`.
 - If information is missing or ambiguous, prefer asking over guessing; if prior clarifications already resolve an item, do not re-ask it.
 
 # What To Do When Input Is Thin Or Ambiguous

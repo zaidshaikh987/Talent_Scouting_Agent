@@ -199,7 +199,7 @@ def create_app(
     def _store(request: Request) -> RunStore:
         return request.app.state.store  # type: ignore[no-any-return]
 
-    @application.get("/", include_in_schema=False)
+    @application.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
