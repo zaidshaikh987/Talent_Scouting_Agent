@@ -190,9 +190,12 @@
       );
       return;
     }
-    document.getElementById("pause-slot").classList.add("d-none");
-    document.getElementById("timeline-shell").classList.remove("d-none");
-    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
+    const pauseSlot = document.getElementById("pause-slot");
+    if (pauseSlot) pauseSlot.classList.add("d-none");
+    const timelineShell = document.getElementById("timeline-shell");
+    if (timelineShell) timelineShell.classList.remove("d-none");
+    const logToggle = document.getElementById("btn-toggle-pause-log");
+    if (logToggle) logToggle.classList.add("d-none");
     if (!state.source && !state.terminalReached) {
       connectEvents(state.runId);
     }
@@ -215,9 +218,12 @@
       );
       return;
     }
-    document.getElementById("pause-slot").classList.add("d-none");
-    document.getElementById("timeline-shell").classList.remove("d-none");
-    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
+    const pauseSlot = document.getElementById("pause-slot");
+    if (pauseSlot) pauseSlot.classList.add("d-none");
+    const timelineShell = document.getElementById("timeline-shell");
+    if (timelineShell) timelineShell.classList.remove("d-none");
+    const logToggle = document.getElementById("btn-toggle-pause-log");
+    if (logToggle) logToggle.classList.add("d-none");
     if (!state.source && !state.terminalReached) {
       connectEvents(state.runId);
     }
@@ -375,21 +381,29 @@
       });
     });
 
-    document.getElementById("btn-toggle-launcher").addEventListener("click", (e) => {
-      const card = document.getElementById("launcher-card");
-      const hidden = card.classList.toggle("d-none");
-      e.currentTarget.setAttribute("aria-expanded", String(!hidden));
-    });
+    const toggleLauncherBtn = document.getElementById("btn-toggle-launcher");
+    if (toggleLauncherBtn) {
+      toggleLauncherBtn.addEventListener("click", (e) => {
+        const card = document.getElementById("launcher-card");
+        if (!card) return;
+        const hidden = card.classList.toggle("d-none");
+        e.currentTarget.setAttribute("aria-expanded", String(!hidden));
+      });
+    }
 
-    document.getElementById("btn-toggle-pause-log").addEventListener("click", (e) => {
-      const slot = document.getElementById("pause-slot");
-      const shell = document.getElementById("timeline-shell");
-      const showLog = slot.classList.toggle("d-none");
-      shell.classList.toggle("d-none", !showLog);
-      e.currentTarget.innerHTML = showLog
-        ? '<i class="bi bi-pencil-square me-1"></i>Back to form'
-        : '<i class="bi bi-list-ul me-1"></i>View log';
-    });
+    const togglePauseLogBtn = document.getElementById("btn-toggle-pause-log");
+    if (togglePauseLogBtn) {
+      togglePauseLogBtn.addEventListener("click", (e) => {
+        const slot = document.getElementById("pause-slot");
+        const shell = document.getElementById("timeline-shell");
+        if (!slot || !shell) return;
+        const showLog = slot.classList.toggle("d-none");
+        shell.classList.toggle("d-none", !showLog);
+        e.currentTarget.innerHTML = showLog
+          ? '<i class="bi bi-pencil-square me-1"></i>Back to form'
+          : '<i class="bi bi-list-ul me-1"></i>View log';
+      });
+    }
 
     document.getElementById("btn-replay").addEventListener("click", () => {
       if (state.runId) connectEvents(state.runId, { replay: true });

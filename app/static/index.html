@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Talent Market Scout — Recruiting Intelligence Console</title>
+  <title>Talent Market Scout — Intelligence Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -14,19 +14,18 @@
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
 
-  <!-- Top Navigation Header -->
+  <!-- Minimal Executive Top Bar -->
   <header class="navbar-shell sticky-top">
-    <div class="container-xxl d-flex flex-wrap align-items-center justify-content-between gap-3 py-2">
+    <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-3 py-2">
       <div class="d-flex align-items-center gap-3 min-w-0">
-        <button type="button" id="btn-reset-home" class="brand-lockup btn btn-link p-0 text-decoration-none d-flex align-items-center gap-2 border-0" title="Return to clean composer">
-          <span class="brand-badge">
-            <i class="bi bi-radar"></i>
-          </span>
-          <span class="brand-name">Talent Market Scout</span>
+        <button type="button" id="btn-reset-home" class="brand-lockup btn btn-link p-0 text-decoration-none d-flex align-items-center gap-2 border-0" title="New market search">
+          <span class="brand-badge"><i class="bi bi-radar"></i></span>
+          <span class="brand-name">Talent Scout</span>
         </button>
+        <span class="brand-tag d-none d-sm-inline-flex">Market Intelligence</span>
         <div class="d-none d-md-flex align-items-center gap-2 border-start-soft ps-3 min-w-0">
-          <span id="top-run-title" class="text-truncate run-title-label">Ready for market analysis</span>
-          <span id="top-thread-chip" class="badge-pill-mono d-none" title="Active LangGraph thread_id">
+          <span id="top-run-title" class="text-truncate run-title-label">New search</span>
+          <span id="top-thread-chip" class="badge-pill-mono d-none" title="LangGraph thread_id">
             <i class="bi bi-diagram-3 me-1"></i><span id="top-thread-text"></span>
           </span>
         </div>
@@ -35,338 +34,301 @@
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <div class="status-pill d-flex align-items-center gap-2" aria-live="polite">
           <span id="live-dot" class="live-dot idle" aria-hidden="true"></span>
-          <span id="live-status-text">Idle</span>
+          <span id="live-status-text">Ready</span>
         </div>
 
         <div class="dropdown">
           <button type="button" class="btn btn-ui-secondary dropdown-toggle" id="btn-history-dropdown" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="bi bi-clock-history me-1"></i><span id="history-btn-label">History</span>
+            <i class="bi bi-clock-history me-1"></i>History
           </button>
           <ul class="dropdown-menu dropdown-menu-end ui-dropdown-menu" id="recent-runs-menu" aria-labelledby="btn-history-dropdown">
-            <li><span class="dropdown-item-text small text-muted-label">Loading saved SQLite runs...</span></li>
+            <li><span class="dropdown-item-text small text-muted-label">Loading saved runs...</span></li>
           </ul>
         </div>
 
-        <button type="button" class="btn btn-ui-secondary" id="btn-replay" disabled title="Replay SSE stream from beginning">
-          <i class="bi bi-arrow-counterclockwise me-1"></i>Replay
-        </button>
         <button type="button" class="btn btn-ui-secondary" id="btn-open-postings" disabled data-bs-toggle="offcanvas" data-bs-target="#postings-drawer">
-          <i class="bi bi-table me-1"></i>Evidence (<span id="top-postings-count" class="font-mono">0</span>)
+          <i class="bi bi-table me-1"></i>Jobs (<span id="top-postings-count" class="font-mono">0</span>)
         </button>
-        <button type="button" class="btn btn-ui-secondary" id="btn-toggle-launcher" aria-expanded="true" aria-controls="launcher-card">
-          <i class="bi bi-sliders2 me-1"></i>Search
+        <button type="button" class="btn btn-ui-icon" id="btn-replay" disabled title="Replay event stream">
+          <i class="bi bi-arrow-counterclockwise"></i>
         </button>
-        <button type="button" class="btn btn-ui-icon" id="btn-theme-toggle" aria-label="Toggle dark mode" title="Toggle light/dark theme">
+        <button type="button" class="btn btn-ui-icon" id="btn-theme-toggle" aria-label="Toggle dark mode" title="Switch light / dark theme">
           <i class="bi bi-moon-stars" id="theme-icon"></i>
         </button>
       </div>
     </div>
   </header>
 
-  <main class="container-xxl py-4 console-main">
-    <!-- Search Request Composer Card -->
-    <section id="launcher-card" class="surface-card composer-card mb-4">
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <main class="container-xl py-4 studio-main">
+    <!-- Clean Hero Search Composer -->
+    <section id="launcher-card" class="surface-card hero-composer mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
         <div>
-          <h1 class="h5 fw-semibold mb-1">Scout a talent market</h1>
+          <h1 class="hero-title mb-1">Research any hiring market</h1>
           <p class="text-secondary-custom small mb-0">
-            Enter a hiring request below. Ambiguous inputs pause via LangGraph HITL for targeted clarification before live Adzuna fetching.
+            Live job-board demand, normalized compensation bands, and verified skill signals backed by source posting IDs.
           </p>
         </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <span class="small text-muted-label me-1">Quick scenarios:</span>
-          <button type="button" class="scenario-chip preset-btn" data-role="Data Analyst" data-location="Bangalore">
-            <i class="bi bi-lightning-charge text-primary me-1"></i>Data Analyst · Bangalore
+        <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-primary fw-medium" data-bs-toggle="collapse" data-bs-target="#advanced-filters" aria-expanded="false">
+          <i class="bi bi-sliders me-1"></i>Filters (seniority, mode, currency)
+        </button>
+      </div>
+
+      <form id="start-run-form" class="row g-2 align-items-center">
+        <div class="col-lg-5 col-md-6">
+          <div class="input-icon-wrap">
+            <i class="bi bi-briefcase input-leading-icon"></i>
+            <input type="text" class="form-control ui-input ui-input-lg with-icon" id="input-role" placeholder="Role title (e.g. Data Analyst, Engineer)" aria-label="Target role" required />
+          </div>
+        </div>
+        <div class="col-lg-5 col-md-6">
+          <div class="input-icon-wrap">
+            <i class="bi bi-geo-alt input-leading-icon"></i>
+            <input type="text" class="form-control ui-input ui-input-lg with-icon" id="input-location" placeholder="City, state, or country (e.g. Bangalore, Texas)" aria-label="Location" />
+          </div>
+        </div>
+        <div class="col-lg-2 d-grid">
+          <button type="submit" class="btn btn-primary btn-ui-primary btn-ui-lg" id="btn-start-run">
+            <i class="bi bi-search me-1"></i>Scout market
           </button>
-          <button type="button" class="scenario-chip preset-btn" data-role="Engineer" data-location="Texas">
-            <i class="bi bi-pause-circle text-warning me-1"></i>Engineer · Texas (Pause)
-          </button>
-          <button type="button" class="scenario-chip preset-btn" data-role="Machine Learning Engineer" data-location="Berlin" data-seniority="Mid">
-            <i class="bi bi-globe-europe-africa text-success me-1"></i>ML Engineer · Berlin
+        </div>
+
+        <div class="collapse col-12 mt-2" id="advanced-filters">
+          <div class="row g-2 pt-2 border-top-soft">
+            <div class="col-md-4">
+              <label class="form-label field-label" for="input-seniority">Seniority</label>
+              <input type="text" class="form-control ui-input" id="input-seniority" placeholder="e.g. Junior, Mid, Senior" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label field-label" for="btn-mode-dropdown">Work mode</label>
+              <input type="hidden" id="input-mode" value="" />
+              <div class="dropdown">
+                <button type="button" class="btn ui-input w-100 d-flex justify-content-between align-items-center" id="btn-mode-dropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                  <span id="mode-dropdown-label">Any</span>
+                  <i class="bi bi-chevron-down xsmall text-muted-label"></i>
+                </button>
+                <ul class="dropdown-menu ui-dropdown-menu" id="mode-dropdown-menu" aria-labelledby="btn-mode-dropdown">
+                  <li><button type="button" class="dropdown-item mode-option active" data-value="">Any</button></li>
+                  <li><button type="button" class="dropdown-item mode-option" data-value="remote">Remote</button></li>
+                  <li><button type="button" class="dropdown-item mode-option" data-value="hybrid">Hybrid</button></li>
+                  <li><button type="button" class="dropdown-item mode-option" data-value="onsite">Onsite</button></li>
+                </ul>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label field-label" for="input-currency">Target currency</label>
+              <input type="text" maxlength="3" class="form-control ui-input font-mono text-uppercase" id="input-currency" placeholder="Auto (e.g. USD, INR, EUR)" />
+            </div>
+          </div>
+        </div>
+      </form>
+
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+        <span class="xsmall text-muted-label">Try sample:</span>
+        <button type="button" class="scenario-chip preset-btn" data-role="Data Analyst" data-location="Bangalore">
+          <i class="bi bi-lightning-charge text-primary me-1"></i>Data Analyst · Bangalore
+        </button>
+        <button type="button" class="scenario-chip preset-btn" data-role="Engineer" data-location="Texas">
+          <i class="bi bi-pause-circle text-warning me-1"></i>Engineer · Texas (HITL Pause)
+        </button>
+        <button type="button" class="scenario-chip preset-btn" data-role="Machine Learning Engineer" data-location="Berlin" data-seniority="Mid">
+          <i class="bi bi-globe-europe-africa text-success me-1"></i>ML Engineer · Berlin
+        </button>
+      </div>
+    </section>
+
+    <!-- Idle Landing Capabilities (shown only before a run starts) -->
+    <section id="studio-idle-view" class="row g-3 mb-4">
+      <div class="col-md-4">
+        <div class="surface-card capability-card h-100">
+          <span class="cap-icon cap-blue"><i class="bi bi-graph-up-arrow"></i></span>
+          <h2 class="h6 fw-semibold mt-3 mb-1">Demand & Volume</h2>
+          <p class="small text-secondary-custom mb-0">
+            Deduplicates live Adzuna feeds, tracks 7-day posting velocity, and identifies top active hiring employers.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="surface-card capability-card h-100">
+          <span class="cap-icon cap-emerald"><i class="bi bi-cash-coin"></i></span>
+          <h2 class="h6 fw-semibold mt-3 mb-1">Normalized Pay Bands</h2>
+          <p class="small text-secondary-custom mb-0">
+            Annualizes hourly/monthly/CTC rates in one currency, reports middle 50% (p25–p75), and excludes predicted estimates.
+          </p>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="surface-card capability-card h-100">
+          <span class="cap-icon cap-amber"><i class="bi bi-patch-check"></i></span>
+          <h2 class="h6 fw-semibold mt-3 mb-1">Human-in-the-Loop Control</h2>
+          <p class="small text-secondary-custom mb-0">
+            Pauses cleanly via SQLite-persisted checkpoints for ambiguous requests and editable search plans before fetching.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Active / Completed Workspace (hidden until a run starts or is loaded from History) -->
+    <section id="studio-active-view" class="d-none">
+      <!-- Connected 6-Stage Stepper + Live Status Strip -->
+      <nav class="stepper-card mb-3" aria-label="Execution stages">
+        <ol class="stepper-list m-0 p-0 list-unstyled">
+          <li class="rail-seg" data-stage="intake"><span class="step-circle"><i class="bi bi-inbox"></i></span><span class="step-meta"><span class="step-title">Intake</span><span class="step-sub">Validate</span></span></li>
+          <li class="rail-seg" data-stage="clarify"><span class="step-circle"><i class="bi bi-chat-dots"></i></span><span class="step-meta"><span class="step-title">Clarify</span><span class="step-sub">Pause 1</span></span></li>
+          <li class="rail-seg" data-stage="plan"><span class="step-circle"><i class="bi bi-sliders"></i></span><span class="step-meta"><span class="step-title">Plan</span><span class="step-sub">Pause 2</span></span></li>
+          <li class="rail-seg" data-stage="fetch"><span class="step-circle"><i class="bi bi-cloud-download"></i></span><span class="step-meta"><span class="step-title">Fetch</span><span class="step-sub">Adzuna</span></span></li>
+          <li class="rail-seg" data-stage="analyse"><span class="step-circle"><i class="bi bi-cpu"></i></span><span class="step-meta"><span class="step-title">Analyse</span><span class="step-sub">Batches</span></span></li>
+          <li class="rail-seg" data-stage="brief"><span class="step-circle"><i class="bi bi-file-earmark-check"></i></span><span class="step-meta"><span class="step-title">Brief</span><span class="step-sub">Report</span></span></li>
+        </ol>
+      </nav>
+
+      <!-- Focused In-Place Human-in-the-Loop Action Card -->
+      <div id="pause-slot" class="d-none mb-3" tabindex="-1"></div>
+
+      <!-- Compact Live Progress Strip (shown while running) -->
+      <div id="live-activity-banner" class="surface-card px-4 py-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+          <span class="spinner-border spinner-border-sm text-primary flex-shrink-0" id="activity-spinner" role="status" aria-hidden="true"></span>
+          <div class="min-w-0">
+            <div class="fw-medium small text-truncate" id="activity-headline">Initializing LangGraph pipeline...</div>
+            <div class="xsmall text-muted-label" id="activity-subline">Streaming node transitions via SSE</div>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <div id="batch-matrix" class="batch-matrix d-none" title="Parallel batch completion"></div>
+          <span id="event-count-badge" class="badge-pill-mono">0 events</span>
+        </div>
+      </div>
+
+      <!-- View Switcher Tabs: Executive Brief (default) vs Live Execution Trace -->
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <ul class="nav nav-pills studio-tabs" id="studio-tabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tab-brief-btn" data-bs-toggle="pill" data-bs-target="#tab-brief-pane" type="button" role="tab" aria-selected="true">
+              <i class="bi bi-file-earmark-bar-graph me-1"></i>Market Brief
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-trace-btn" data-bs-toggle="pill" data-bs-target="#tab-trace-pane" type="button" role="tab" aria-selected="false">
+              <i class="bi bi-activity me-1"></i>Execution Trace
+            </button>
+          </li>
+        </ul>
+
+        <div id="brief-downloads" class="d-flex flex-wrap gap-2 d-none">
+          <a id="download-json-link" class="btn btn-primary btn-ui-primary btn-sm" href="#" download>
+            <i class="bi bi-filetype-json me-1"></i>JSON
+          </a>
+          <a id="download-md-link" class="btn btn-ui-secondary btn-sm" href="#" download>
+            <i class="bi bi-markdown me-1"></i>Markdown
+          </a>
+          <button type="button" class="btn btn-ui-secondary btn-sm" id="btn-brief-postings" data-bs-toggle="offcanvas" data-bs-target="#postings-drawer">
+            <i class="bi bi-search me-1"></i>Inspect evidence
           </button>
         </div>
       </div>
 
-      <form id="start-run-form" class="row g-3 align-items-end">
-        <div class="col-lg-3 col-md-6">
-          <label class="form-label field-label" for="input-role">Target role <span class="text-danger">*</span></label>
-          <div class="input-icon-wrap">
-            <i class="bi bi-briefcase input-leading-icon"></i>
-            <input type="text" class="form-control ui-input with-icon" id="input-role" placeholder="e.g. Data Analyst or Engineer" required />
-          </div>
-        </div>
-        <div class="col-lg-2 col-md-6">
-          <label class="form-label field-label" for="input-location">Location</label>
-          <div class="input-icon-wrap">
-            <i class="bi bi-geo-alt input-leading-icon"></i>
-            <input type="text" class="form-control ui-input with-icon" id="input-location" placeholder="Bangalore, Texas" />
-          </div>
-        </div>
-        <div class="col-lg-2 col-sm-4">
-          <label class="form-label field-label" for="input-seniority">Seniority</label>
-          <input type="text" class="form-control ui-input" id="input-seniority" placeholder="Any level" />
-        </div>
-        <div class="col-lg-2 col-sm-4">
-          <label class="form-label field-label" for="btn-mode-dropdown">Work mode</label>
-          <input type="hidden" id="input-mode" value="" />
-          <div class="dropdown">
-            <button type="button" class="btn ui-input w-100 d-flex justify-content-between align-items-center" id="btn-mode-dropdown" data-bs-toggle="dropdown" aria-expanded="false">
-              <span id="mode-dropdown-label">Any</span>
-              <i class="bi bi-chevron-down xsmall text-muted-label"></i>
-            </button>
-            <ul class="dropdown-menu ui-dropdown-menu" id="mode-dropdown-menu" aria-labelledby="btn-mode-dropdown">
-              <li><button type="button" class="dropdown-item mode-option active" data-value="">Any</button></li>
-              <li><button type="button" class="dropdown-item mode-option" data-value="remote">Remote</button></li>
-              <li><button type="button" class="dropdown-item mode-option" data-value="hybrid">Hybrid</button></li>
-              <li><button type="button" class="dropdown-item mode-option" data-value="onsite">Onsite</button></li>
-            </ul>
-          </div>
-        </div>
-        <div class="col-lg-1 col-sm-4">
-          <label class="form-label field-label" for="input-currency">Currency</label>
-          <input type="text" maxlength="3" class="form-control ui-input font-mono text-uppercase" id="input-currency" placeholder="Auto" />
-        </div>
-        <div class="col-lg-2 d-grid">
-          <button type="submit" class="btn btn-primary btn-ui-primary" id="btn-start-run">
-            <i class="bi bi-play-fill me-1"></i>Launch scout
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <!-- Connected 6-Stage Execution Stepper -->
-    <nav class="stepper-card mb-4" aria-label="Pipeline execution stages">
-      <ol class="stepper-list m-0 p-0 list-unstyled">
-        <li class="rail-seg" data-stage="intake">
-          <span class="step-circle"><i class="bi bi-inbox"></i></span>
-          <span class="step-meta">
-            <span class="step-title">Intake</span>
-            <span class="step-sub">Normalize</span>
-          </span>
-        </li>
-        <li class="rail-seg" data-stage="clarify">
-          <span class="step-circle"><i class="bi bi-chat-dots"></i></span>
-          <span class="step-meta">
-            <span class="step-title">Clarify</span>
-            <span class="step-sub">Pause 1</span>
-          </span>
-        </li>
-        <li class="rail-seg" data-stage="plan">
-          <span class="step-circle"><i class="bi bi-sliders"></i></span>
-          <span class="step-meta">
-            <span class="step-title">Plan</span>
-            <span class="step-sub">Pause 2</span>
-          </span>
-        </li>
-        <li class="rail-seg" data-stage="fetch">
-          <span class="step-circle"><i class="bi bi-cloud-download"></i></span>
-          <span class="step-meta">
-            <span class="step-title">Fetch</span>
-            <span class="step-sub">Adzuna</span>
-          </span>
-        </li>
-        <li class="rail-seg" data-stage="analyse">
-          <span class="step-circle"><i class="bi bi-cpu"></i></span>
-          <span class="step-meta">
-            <span class="step-title">Analyse</span>
-            <span class="step-sub">Parallel batches</span>
-          </span>
-        </li>
-        <li class="rail-seg" data-stage="brief">
-          <span class="step-circle"><i class="bi bi-file-earmark-check"></i></span>
-          <span class="step-meta">
-            <span class="step-title">Brief</span>
-            <span class="step-sub">Grounded output</span>
-          </span>
-        </li>
-      </ol>
-    </nav>
-
-    <!-- Two-Column Workspace -->
-    <div class="workspace-grid">
-      <!-- Left Column: Live Execution Stream & In-Place HITL Forms -->
-      <section class="surface-card d-flex flex-column p-0 overflow-hidden">
-        <div class="card-top-bar px-4 py-3 d-flex justify-content-between align-items-center gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <span class="section-icon-box"><i class="bi bi-activity"></i></span>
-            <div>
-              <h2 class="h6 fw-semibold mb-0">Live execution stream</h2>
-              <div class="small text-muted-label">Server-Sent Events (<code>updates</code> + <code>tasks</code>)</div>
-            </div>
-          </div>
-          <div class="d-flex align-items-center gap-2">
-            <div id="batch-matrix" class="batch-matrix d-none" title="Parallel analyze_batch cells"></div>
-            <span id="event-count-badge" class="badge-pill-mono">0 events</span>
-            <button type="button" class="btn btn-ui-secondary btn-sm d-none" id="btn-toggle-pause-log">
-              <i class="bi bi-list-ul me-1"></i>View log
-            </button>
-          </div>
-        </div>
-
-        <div class="p-3 flex-grow-1 position-relative">
-          <!-- In-Place Pause Slot (Clarify or Plan Approval replaces stream cleanly) -->
-          <div id="pause-slot" class="d-none" tabindex="-1"></div>
-
-          <!-- Scrolling Event Log -->
-          <div id="timeline-shell" class="timeline-shell">
-            <div class="d-flex justify-content-center mb-2 d-none" id="collapse-bar">
-              <button type="button" class="btn btn-ui-secondary btn-sm font-mono" id="btn-show-earlier"></button>
-            </div>
-            <div id="timeline-cards" class="timeline-cards" role="log" aria-live="polite" aria-label="LangGraph execution timeline">
-              <div class="clean-empty-state" id="timeline-empty">
-                <div class="empty-illustration mb-3">
-                  <i class="bi bi-broadcast"></i>
+      <div class="tab-content">
+        <!-- Tab 1: Executive Market Brief -->
+        <div class="tab-pane fade show active" id="tab-brief-pane" role="tabpanel" aria-labelledby="tab-brief-btn">
+          <div id="brief-active-body" class="d-flex flex-column gap-3">
+            <!-- Summary Hero Card -->
+            <div class="surface-card p-4" id="slot-summary">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="panel-heading">Executive Summary</span>
+                  <span id="summary-status" class="xsmall font-mono text-muted-label">Streaming</span>
                 </div>
-                <h3 class="h6 fw-semibold mb-1">Waiting for a search run</h3>
-                <p class="small text-secondary-custom mb-3">
-                  Click one of the quick scenarios above or submit any hiring role to watch every graph transition, retry, batch fan-out, and HITL interrupt stream live.
-                </p>
-                <div class="d-flex flex-wrap justify-content-center gap-2 small text-muted-label">
-                  <span class="feature-tag"><i class="bi bi-database me-1"></i>SQLite resumable checkpoints</span>
-                  <span class="feature-tag"><i class="bi bi-shield-check me-1"></i>No raw secrets streamed</span>
-                </div>
+                <span id="brief-outlook-chip" class="status-chip chip-neutral">Running</span>
+              </div>
+              <div id="brief-summary-body" class="brief-prose mb-0">
+                Assembling market intelligence from live postings...
               </div>
             </div>
-            <button type="button" class="btn btn-primary btn-ui-primary btn-sm jump-pill d-none" id="btn-jump-latest">
-              <i class="bi bi-arrow-down me-1"></i>Jump to latest
-            </button>
-          </div>
-        </div>
-      </section>
 
-      <!-- Right Column: Grounded Market Brief & Telemetry -->
-      <aside class="surface-card d-flex flex-column p-0 overflow-hidden" id="brief-panel">
-        <div class="card-top-bar px-4 py-3 d-flex justify-content-between align-items-center gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <span class="section-icon-box section-icon-emerald"><i class="bi bi-file-earmark-bar-graph"></i></span>
-            <div>
-              <h2 class="h6 fw-semibold mb-0">Market intelligence brief</h2>
-              <div class="small text-muted-label">Deterministic metrics + LLM synthesis</div>
+            <!-- 4 Executive KPI Cards -->
+            <div class="kpi-grid-4">
+              <div class="surface-card kpi-card">
+                <div class="xsmall text-muted-label">Postings analysed</div>
+                <div class="kpi-big font-mono" id="kpi-analysed">--</div>
+              </div>
+              <div class="surface-card kpi-card">
+                <div class="xsmall text-muted-label">Pay disclosure share</div>
+                <div class="kpi-big font-mono" id="kpi-disclosed">--</div>
+              </div>
+              <div class="surface-card kpi-card">
+                <div class="xsmall text-muted-label">Median annual pay</div>
+                <div class="kpi-big font-mono" id="kpi-median">--</div>
+              </div>
+              <div class="surface-card kpi-card">
+                <div class="xsmall text-muted-label">Middle 50% (p25–p75)</div>
+                <div class="kpi-big font-mono" id="salary-band-label">--</div>
+              </div>
             </div>
-          </div>
-          <span id="brief-outlook-chip" class="status-chip chip-neutral">Awaiting run</span>
-        </div>
 
-        <div class="p-3 p-md-4 flex-grow-1 d-flex flex-column gap-3">
-          <!-- Idle Empty State (shown before any run starts — NO awkward grey rectangles!) -->
-          <div id="brief-idle-state" class="clean-empty-state py-4">
-            <div class="empty-illustration empty-emerald mb-3">
-              <i class="bi bi-clipboard2-data"></i>
-            </div>
-            <h3 class="h6 fw-semibold mb-1">Evidence-backed output preview</h3>
-            <p class="small text-secondary-custom mb-3">
-              Once a run completes analysis, this panel populates with strict Pydantic-validated insights traceable to exact Adzuna job IDs.
-            </p>
-            <div class="preview-pillars text-start w-100">
-              <div class="pillar-row">
-                <i class="bi bi-graph-up-arrow text-primary"></i>
-                <div>
-                  <div class="fw-medium small">Demand & 7-Day Recency</div>
-                  <div class="text-muted-label xsmall">Deduplicated volume and top active employers</div>
+            <!-- 2-Column Report Detail Grid -->
+            <div class="row g-3">
+              <div class="col-lg-7">
+                <div class="surface-card p-4 h-100">
+                  <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="panel-heading">Evidence-Backed Insights</span>
+                    <span class="xsmall text-muted-label">
+                      <span id="insights-count-label" class="font-mono">0</span> insights · click ID to inspect job
+                    </span>
+                  </div>
+                  <div id="brief-insights-list" class="d-flex flex-column gap-2"></div>
                 </div>
               </div>
-              <div class="pillar-row">
-                <i class="bi bi-cash-coin text-success"></i>
-                <div>
-                  <div class="fw-medium small">Annual Compensation IQR</div>
-                  <div class="text-muted-label xsmall">20-bucket spread, p25/median/p75, disclosed share</div>
+
+              <div class="col-lg-5 d-flex flex-column gap-3">
+                <div class="surface-card p-4" id="slot-salary">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="panel-heading">Salary Distribution</span>
+                    <span class="xsmall font-mono text-muted-label">20 buckets</span>
+                  </div>
+                  <div id="salary-histogram" class="histogram-box">
+                    <div class="xsmall text-muted-label py-3 text-center">Waiting for disclosed salary data...</div>
+                  </div>
+                  <div id="salary-caption" class="xsmall text-muted-label mt-2">Disclosed pay spread populates after analysis.</div>
                 </div>
-              </div>
-              <div class="pillar-row">
-                <i class="bi bi-tags text-warning"></i>
-                <div>
-                  <div class="fw-medium small">Canonical Disjoint Skills</div>
-                  <div class="text-muted-label xsmall">High / Medium / Low confidence clamped in code</div>
+
+                <div class="surface-card p-4" id="slot-skills">
+                  <div class="panel-heading mb-2">Lead Canonical Skills</div>
+                  <div id="brief-skills-list" class="d-flex flex-wrap gap-2">
+                    <span class="status-chip chip-neutral">Extracting...</span>
+                  </div>
+                </div>
+
+                <div class="surface-card p-4" id="slot-run-notes">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="panel-heading">Methodology & Traceability</span>
+                    <span id="notes-metrics" class="xsmall font-mono text-muted-label">--</span>
+                  </div>
+                  <ul id="brief-assumptions-list" class="small text-secondary-custom ps-3 mb-0">
+                    <li>Assumptions populate upon brief finalization.</li>
+                  </ul>
                 </div>
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- Active / Completed Brief Workspace (revealed automatically when run starts) -->
-          <div id="brief-active-body" class="d-none d-flex flex-column gap-3">
-            <!-- Downloads & Evidence Bar -->
-            <div id="brief-downloads" class="d-flex flex-wrap gap-2 d-none">
-              <a id="download-json-link" class="btn btn-primary btn-ui-primary btn-sm flex-fill text-center" href="#" download>
-                <i class="bi bi-filetype-json me-1"></i>Download JSON
-              </a>
-              <a id="download-md-link" class="btn btn-ui-secondary btn-sm flex-fill text-center" href="#" download>
-                <i class="bi bi-markdown me-1"></i>Download Markdown
-              </a>
-              <button type="button" class="btn btn-ui-secondary btn-sm" id="btn-brief-postings" data-bs-toggle="offcanvas" data-bs-target="#postings-drawer">
-                <i class="bi bi-search me-1"></i>Inspect jobs
+        <!-- Tab 2: Technical Execution Stream -->
+        <div class="tab-pane fade" id="tab-trace-pane" role="tabpanel" aria-labelledby="tab-trace-btn">
+          <div class="surface-card p-3">
+            <div id="timeline-shell" class="timeline-shell">
+              <div class="d-flex justify-content-center mb-2 d-none" id="collapse-bar">
+                <button type="button" class="btn btn-ui-secondary btn-sm font-mono" id="btn-show-earlier"></button>
+              </div>
+              <div id="timeline-cards" class="timeline-cards" role="log" aria-live="polite" aria-label="LangGraph execution timeline"></div>
+              <button type="button" class="btn btn-primary btn-ui-primary btn-sm jump-pill d-none" id="btn-jump-latest">
+                <i class="bi bi-arrow-down me-1"></i>Jump to latest
               </button>
             </div>
-
-            <!-- 3 Compact KPI Tiles -->
-            <div class="kpi-grid">
-              <div class="kpi-tile">
-                <div class="xsmall text-muted-label">Postings analysed</div>
-                <div class="kpi-value font-mono" id="kpi-analysed">--</div>
-              </div>
-              <div class="kpi-tile">
-                <div class="xsmall text-muted-label">Pay band (p25–p75)</div>
-                <div class="kpi-value font-mono" id="salary-band-label">--</div>
-              </div>
-              <div class="kpi-tile">
-                <div class="xsmall text-muted-label">Insights grounded</div>
-                <div class="kpi-value font-mono" id="insights-count-label">0</div>
-              </div>
-            </div>
-
-            <!-- Executive Summary -->
-            <div class="inner-panel" id="slot-summary">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="panel-heading">Executive summary</span>
-                <span id="summary-status" class="xsmall font-mono text-muted-label">Streaming...</span>
-              </div>
-              <div id="brief-summary-body" class="small text-body-clean">
-                Assembling summary from merged batch intelligence...
-              </div>
-            </div>
-
-            <!-- Compensation 20-Bucket Histogram -->
-            <div class="inner-panel" id="slot-salary">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="panel-heading">Disclosed salary distribution</span>
-                <span class="xsmall font-mono text-muted-label">20 buckets</span>
-              </div>
-              <div id="salary-histogram" class="histogram-box">
-                <div class="xsmall text-muted-label py-3 text-center">Waiting for disclosed pay metrics...</div>
-              </div>
-              <div id="salary-caption" class="xsmall text-muted-label mt-2">Disclosed pay spread populates after merge.</div>
-            </div>
-
-            <!-- Evidence Insights -->
-            <div>
-              <div class="d-flex justify-content-between align-items-center mb-2 px-1">
-                <span class="panel-heading">Grounded insights & evidence IDs</span>
-                <span class="xsmall text-muted-label">Click any ID chip to inspect job</span>
-              </div>
-              <div id="brief-insights-list" class="d-flex flex-column gap-2"></div>
-            </div>
-
-            <!-- Lead Skills -->
-            <div class="inner-panel" id="slot-skills">
-              <div class="panel-heading mb-2">Lead canonical skills</div>
-              <div id="brief-skills-list" class="d-flex flex-wrap gap-2">
-                <span class="status-chip chip-neutral">Pending</span>
-              </div>
-            </div>
-
-            <!-- Run Traceability & Assumptions -->
-            <div class="inner-panel" id="slot-run-notes">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="panel-heading">Run traceability & assumptions</span>
-                <span id="notes-metrics" class="xsmall font-mono text-muted-label">--</span>
-              </div>
-              <ul id="brief-assumptions-list" class="small text-secondary-custom ps-3 mb-0">
-                <li>Assumptions populate upon brief finalization.</li>
-              </ul>
-            </div>
           </div>
         </div>
-      </aside>
-    </div>
+      </div>
+    </section>
   </main>
 
   <!-- Evidence Postings Drill-Down Offcanvas -->

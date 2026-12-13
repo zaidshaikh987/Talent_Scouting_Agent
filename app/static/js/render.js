@@ -77,46 +77,104 @@
     });
   }
 
+  function setActivityBanner(headline, subline, mode = "running") {
+    const banner = document.getElementById("live-activity-banner");
+    const spinner = document.getElementById("activity-spinner");
+    const headEl = document.getElementById("activity-headline");
+    const subEl = document.getElementById("activity-subline");
+    if (!banner) return;
+    if (mode === "hidden") {
+      banner.classList.add("d-none");
+      return;
+    }
+    banner.classList.remove("d-none");
+    if (headEl && headline) headEl.textContent = headline;
+    if (subEl && subline !== undefined) subEl.textContent = subline;
+    if (spinner) {
+      spinner.classList.toggle("d-none", mode !== "running");
+    }
+  }
+
   function resetConsoleVisuals() {
+    const idleView = document.getElementById("studio-idle-view");
+    const activeView = document.getElementById("studio-active-view");
+    if (idleView) idleView.classList.add("d-none");
+    if (activeView) activeView.classList.remove("d-none");
+
     document.querySelectorAll(".rail-seg").forEach((el) => {
       el.className = "rail-seg";
     });
     const cards = document.getElementById("timeline-cards");
-    cards.innerHTML = "";
-    document.getElementById("collapse-bar").classList.add("d-none");
-    document.getElementById("pause-slot").classList.add("d-none");
-    document.getElementById("pause-slot").innerHTML = "";
-    document.getElementById("timeline-shell").classList.remove("d-none");
-    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
+    if (cards) cards.innerHTML = "";
+    const collapseBar = document.getElementById("collapse-bar");
+    if (collapseBar) collapseBar.classList.add("d-none");
+    const pauseSlot = document.getElementById("pause-slot");
+    if (pauseSlot) {
+      pauseSlot.classList.add("d-none");
+      pauseSlot.innerHTML = "";
+    }
+    const timelineShell = document.getElementById("timeline-shell");
+    if (timelineShell) timelineShell.classList.remove("d-none");
+    const logToggle = document.getElementById("btn-toggle-pause-log");
+    if (logToggle) logToggle.classList.add("d-none");
 
     const matrix = document.getElementById("batch-matrix");
-    matrix.classList.add("d-none");
-    matrix.innerHTML = "";
+    if (matrix) {
+      matrix.classList.add("d-none");
+      matrix.innerHTML = "";
+    }
 
-    document.getElementById("brief-idle-state").classList.add("d-none");
-    document.getElementById("brief-active-body").classList.remove("d-none");
-    document.getElementById("brief-downloads").classList.add("d-none");
+    const briefIdle = document.getElementById("brief-idle-state");
+    if (briefIdle) briefIdle.classList.add("d-none");
+    const briefActive = document.getElementById("brief-active-body");
+    if (briefActive) briefActive.classList.remove("d-none");
+    const briefDownloads = document.getElementById("brief-downloads");
+    if (briefDownloads) briefDownloads.classList.add("d-none");
 
     const outlook = document.getElementById("brief-outlook-chip");
-    outlook.className = "status-chip chip-neutral";
-    outlook.textContent = "Streaming...";
+    if (outlook) {
+      outlook.className = "status-chip chip-neutral";
+      outlook.textContent = "Streaming...";
+    }
 
-    document.getElementById("kpi-analysed").textContent = "--";
-    document.getElementById("salary-band-label").textContent = "--";
-    document.getElementById("insights-count-label").textContent = "0";
-    document.getElementById("top-postings-count").textContent = "0";
-    document.getElementById("summary-status").textContent = "Streaming";
-    document.getElementById("brief-summary-body").textContent =
-      "Assembling executive summary from live batch analysis...";
-    document.getElementById("salary-histogram").innerHTML =
-      '<div class="xsmall text-muted-label py-3 text-center">Waiting for disclosed salary data...</div>';
-    document.getElementById("salary-caption").textContent = "Waiting for merge_analysis...";
-    document.getElementById("brief-insights-list").innerHTML = "";
-    document.getElementById("brief-skills-list").innerHTML =
-      '<span class="status-chip chip-neutral">Extracting skills...</span>';
-    document.getElementById("notes-metrics").textContent = "--";
-    document.getElementById("brief-assumptions-list").innerHTML =
-      "<li>Assumptions populate upon brief finalization.</li>";
+    const kpiAnalysed = document.getElementById("kpi-analysed");
+    if (kpiAnalysed) kpiAnalysed.textContent = "--";
+    const kpiDisclosed = document.getElementById("kpi-disclosed");
+    if (kpiDisclosed) kpiDisclosed.textContent = "--";
+    const kpiMedian = document.getElementById("kpi-median");
+    if (kpiMedian) kpiMedian.textContent = "--";
+    const bandLabel = document.getElementById("salary-band-label");
+    if (bandLabel) bandLabel.textContent = "--";
+    const insightsCount = document.getElementById("insights-count-label");
+    if (insightsCount) insightsCount.textContent = "0";
+    const topPostings = document.getElementById("top-postings-count");
+    if (topPostings) topPostings.textContent = "0";
+    const summaryStatus = document.getElementById("summary-status");
+    if (summaryStatus) summaryStatus.textContent = "Streaming";
+    const summaryBody = document.getElementById("brief-summary-body");
+    if (summaryBody) {
+      summaryBody.textContent = "Assembling executive summary from live batch analysis...";
+    }
+    const histBox = document.getElementById("salary-histogram");
+    if (histBox) {
+      histBox.innerHTML =
+        '<div class="xsmall text-muted-label py-3 text-center">Waiting for disclosed salary data...</div>';
+    }
+    const salaryCaption = document.getElementById("salary-caption");
+    if (salaryCaption) salaryCaption.textContent = "Waiting for merge_analysis...";
+    const insightsList = document.getElementById("brief-insights-list");
+    if (insightsList) insightsList.innerHTML = "";
+    const skillsList = document.getElementById("brief-skills-list");
+    if (skillsList) {
+      skillsList.innerHTML = '<span class="status-chip chip-neutral">Extracting skills...</span>';
+    }
+    const notesMetrics = document.getElementById("notes-metrics");
+    if (notesMetrics) notesMetrics.textContent = "--";
+    const assumptionsList = document.getElementById("brief-assumptions-list");
+    if (assumptionsList) {
+      assumptionsList.innerHTML = "<li>Assumptions populate upon brief finalization.</li>";
+    }
+    setActivityBanner("Initializing agent...", "Preparing LangGraph workflow", "running");
   }
 
   function enforceTimelineCap(ctx) {
@@ -199,6 +257,7 @@
   function renderNodeStarted(ev, ctx) {
     const stage = STAGE_BY_NODE[ev.node];
     if (stage) setStageState(stage, "active");
+    setActivityBanner(NODE_TITLES[ev.node] || ev.node, "Running node...", "running");
     if (ctx.replaying) return;
     const startedAt = performance.now();
     const card = appendTimelineCard(ctx, {
@@ -220,6 +279,9 @@
 
   function renderNodeProgress(ev, ctx) {
     const d = ev.data || {};
+    if (d.message) {
+      setActivityBanner(NODE_TITLES[ev.node] || ev.node, d.message, "running");
+    }
     const cur = Number(d.current || 0);
     const tot = Math.max(Number(d.total || 1), 1);
     const pct = Math.max(0, Math.min(100, Math.round((cur / tot) * 100)));
@@ -252,6 +314,7 @@
 
   function renderNodeFinished(ev, ctx) {
     const d = ev.data || {};
+    setActivityBanner(NODE_TITLES[ev.node] || ev.node, d.summary || `${ev.node} completed`, "running");
     const rec = stopCardTimer(ctx, ev.node);
     const durText = `${Math.round(Number(d.duration_ms || 0))} ms`;
     let finishedEl = null;
@@ -341,10 +404,11 @@
       </div>
     `;
     slot.classList.remove("d-none");
-    document.getElementById("timeline-shell").classList.add("d-none");
     const logToggle = document.getElementById("btn-toggle-pause-log");
-    logToggle.classList.remove("d-none");
-    logToggle.innerHTML = '<i class="bi bi-list-ul me-1"></i>View log';
+    if (logToggle) {
+      logToggle.classList.remove("d-none");
+      logToggle.innerHTML = '<i class="bi bi-list-ul me-1"></i>View log';
+    }
 
     const inputs = Array.from(slot.querySelectorAll(".clarify-input"));
     const submitBtn = document.getElementById("live-clarify-submit");
@@ -413,10 +477,11 @@
       </div>
     `;
     slot.classList.remove("d-none");
-    document.getElementById("timeline-shell").classList.add("d-none");
     const logToggle = document.getElementById("btn-toggle-pause-log");
-    logToggle.classList.remove("d-none");
-    logToggle.innerHTML = '<i class="bi bi-list-ul me-1"></i>View log';
+    if (logToggle) {
+      logToggle.classList.remove("d-none");
+      logToggle.innerHTML = '<i class="bi bi-list-ul me-1"></i>View log';
+    }
 
     const tagsEl = document.getElementById("live-plan-tags");
     const drawTags = () => {
@@ -474,6 +539,13 @@
     stopCardTimer(ctx, ev.node);
     setStageState(stage, "paused");
     ctx.setConnectionStatus("paused", "Paused — input needed");
+    setActivityBanner(
+      d.kind === "plan_approval" ? "Awaiting search plan approval" : "Awaiting hiring clarification",
+      d.kind === "plan_approval"
+        ? "Review and approve the search plan above to fetch live postings."
+        : "Answer the clarification questions above to resume.",
+      "paused"
+    );
     appendTimelineCard(ctx, {
       node: ev.node,
       statusClass: "status-warn",
@@ -503,6 +575,21 @@
     const list = document.getElementById("brief-insights-list");
     ctx.insightCount += 1;
     document.getElementById("insights-count-label").textContent = String(ctx.insightCount);
+
+    if (d.dimension === "compensation") {
+      const kpiDisclosed = document.getElementById("kpi-disclosed");
+      const kpiMedian = document.getElementById("kpi-median");
+      const text = String(d.text || "");
+      const pctMatch = text.match(/(\d+(?:\.\d+)?%)/);
+      const medMatch = text.match(/median(?:\s+annual\s+salary\s+of|\s+of)?\s+([\d,]+(?:\.\d+)?\s+[A-Z]{3})/i);
+      if (Number(d.n || 0) === 0) {
+        if (kpiDisclosed) kpiDisclosed.textContent = "0.0%";
+        if (kpiMedian) kpiMedian.textContent = "Unavailable";
+      } else {
+        if (kpiDisclosed && pctMatch) kpiDisclosed.textContent = pctMatch[1];
+        if (kpiMedian && medMatch) kpiMedian.textContent = medMatch[1];
+      }
+    }
 
     const pids = Array.isArray(d.posting_ids) ? d.posting_ids : [];
     const first4 = pids.slice(0, 4);
@@ -576,10 +663,14 @@
     const d = ev.data || {};
     setStageState("brief", "done");
     ctx.setConnectionStatus("connected", "Complete");
+    setActivityBanner("", "", "hidden");
 
-    document.getElementById("pause-slot").classList.add("d-none");
-    document.getElementById("timeline-shell").classList.remove("d-none");
-    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
+    const pauseSlot = document.getElementById("pause-slot");
+    if (pauseSlot) pauseSlot.classList.add("d-none");
+    const timelineShell = document.getElementById("timeline-shell");
+    if (timelineShell) timelineShell.classList.remove("d-none");
+    const logToggle = document.getElementById("btn-toggle-pause-log");
+    if (logToggle) logToggle.classList.add("d-none");
 
     const outlook = d.outlook || "Competitive";
     const outlookChip = document.getElementById("brief-outlook-chip");
@@ -609,6 +700,24 @@
     document.getElementById("top-postings-count").textContent = String(analysed);
     document.getElementById("notes-metrics").textContent = `${analysed} analysed · ${notes.dropped || 0} dropped · ${notes.broaden_attempts || 0} broaden`;
 
+    const kpiDisclosed = document.getElementById("kpi-disclosed");
+    const kpiMedian = document.getElementById("kpi-median");
+    if (kpiDisclosed && kpiDisclosed.textContent === "--") {
+      if (d.histogram && typeof d.histogram.count === "number" && analysed > 0) {
+        kpiDisclosed.textContent = `${((d.histogram.count / analysed) * 100).toFixed(1)}%`;
+      } else {
+        kpiDisclosed.textContent = "0.0%";
+      }
+    }
+    if (kpiMedian && kpiMedian.textContent === "--" && (!d.histogram || !d.histogram.count)) {
+      kpiMedian.textContent = "Unavailable";
+    }
+
+    if (global.bootstrap && global.bootstrap.Tab) {
+      const briefTabBtn = document.getElementById("tab-brief-btn");
+      if (briefTabBtn) global.bootstrap.Tab.getOrCreateInstance(briefTabBtn).show();
+    }
+
     const assumptions = Array.isArray(notes.assumptions) ? notes.assumptions : [];
     document.getElementById("brief-assumptions-list").innerHTML = assumptions.length
       ? assumptions.map((a) => `<li class="mb-1">${escapeHtml(a)}</li>`).join("")
@@ -634,6 +743,7 @@
     stopCardTimer(ctx, ev.node);
     setStageState(stage, "error");
     ctx.setConnectionStatus("error", "Error");
+    setActivityBanner("Execution error", d.message || "Execution error.", "error");
     document.getElementById("brief-outlook-chip").className = "status-chip chip-danger";
     document.getElementById("brief-outlook-chip").textContent = "Error";
     appendTimelineCard(ctx, {
