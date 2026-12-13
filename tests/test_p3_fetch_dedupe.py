@@ -324,3 +324,99 @@ def test_country_inference_handles_tier2_indian_cities_and_drops_off_role_postin
     assert kept_ids == ["on-1"]
     assert len(out["dropped_records"]) == 2
     assert all("off-role" in d.reason for d in out["dropped_records"])
+
+
+async def test_fetch_page_handles_malformed_json_and_bad_posting_rows(
+    respx_mock: respx.MockRouter,
+) -> None:
+    respx_mock.get("https://api.adzuna.com/v1/api/jobs/us/search/1").mock(
+        return_value=httpx.Response(200, text="<html>not json</html>")
+    )
+    respx_mock.get("https://api.adzuna.com/v1/api/jobs/us/search/2").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "count": 2,
+                "results": [
+                    {"id": "bad-row", "title": "Bad", "salary_min": "not-a-number"},
+                    {
+                        "id": "good-row",
+                        "title": "Data Engineer",
+                        "company": {"display_name": "Acme"},
+                        "location": {"display_name": "Austin"},
+                        "description": "SQL and Python",
+                        "salary_min": 120000,
+                        "salary_max": 140000,
+                        "salary_is_predicted": "0",
+                    },
+                ],
+            },
+        )
+    )
+    async with AdzunaClient(app_id="id", app_key="key") as client:
+        bad_res = await client.fetch_page(
+            what="Data Engineer", where="Austin", country="us", page=1
+        )
+        assert bad_res.exhausted is True
+        assert bad_res.postings == []
+        assert bad_res.reason and "invalid JSON" in bad_res.reason
+
+        mixed_res = await client.fetch_page(
+            what="Data Engineer", where="Austin", country="us", page=2
+        )
+        assert mixed_res.exhausted is False
+        assert [p.id for p in mixed_res.postings] == ["good-row"]
+
+
+async def test_model_tool_calls_capped_and_intake_validates_currency(
+    respx_mock: respx.MockRouter,
+) -> None:
+    from talent_scout.errors import InvalidRequest
+    from talent_scout.nodes.gather import MAX_MODEL_TOOL_CALLS
+    from talent_scout.nodes.intake import intake
+
+    route = respx_mock.get(url__regex=r"https://api\.adzuna\.com/v1/api/jobs/us/search/\d+").mock(
+        return_value=httpx.Response(200, json={"count": 0, "results": []})
+    )
+    tool_calls = [
+        {
+            "name": "fetch_jobs",
+            "args": {
+                "what": "Data Engineer",
+                "where": "Austin",
+                "country": "United States",
+                "days_old": 30,
+                "page": i,
+            },
+            "id": f"tc-{i}",
+        }
+        for i in range(1, 13)
+    ]
+    cfg = new_thread_config("cap-calls")
+    cfg["configurable"]["llm"] = FakeToolChatModel(tool_calls)
+    cfg["configurable"]["jobs_client"] = AdzunaClient(app_id="id", app_key="key")
+    await fetch_postings(
+        {
+            "run_id": "r-cap",
+            "plan": SearchPlan(
+                title_variants=["Data Engineer"],
+                location="Austin, Texas",
+                country="us",
+            ),
+            "fetch_attempt": 0,
+        },
+        cfg,  # type: ignore[arg-type]
+    )
+    assert route.call_count == MAX_MODEL_TOOL_CALLS
+
+    with pytest.raises(InvalidRequest):
+        intake(
+            {"run_id": "r-bad-curr", "raw_input": {"role": "Engineer", "currency": "US DOLLARS"}}
+        )
+    ok_intake = intake(
+        {
+            "run_id": "r-ok-country",
+            "raw_input": {"role": "Data Analyst", "location": "Austin", "country": "United States"},
+        }
+    )
+    assert ok_intake["request"].country == "us"

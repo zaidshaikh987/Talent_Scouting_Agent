@@ -75,9 +75,10 @@ make check              # Run ruff, black --check, mypy, offline pytest, and >=9
 ### Windows PowerShell
 
 ```powershell
+python -m venv .venv
 Copy-Item .env.example .env
 .\.venv\Scripts\pip.exe install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000   # Live SSE Glass Console + SQLite ./runs.db
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000   # Live SSE Console + SQLite ./runs.db
 .\.venv\Scripts\python.exe -m talent_scout.cli --ui                              # Legacy Gradio Web UI (http://127.0.0.1:7860/)
 ```
 

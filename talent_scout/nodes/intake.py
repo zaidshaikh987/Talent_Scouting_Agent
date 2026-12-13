@@ -89,11 +89,20 @@ def intake(state: ScoutState) -> dict[str, Any]:
     if country is None and location:
         country = infer_country(location)
     elif country is not None:
-        country = country.lower()
+        mapped_country = infer_country(country)
+        country = mapped_country or country.lower()
+
+    raw_currency = _clean_optional_str(raw.get("currency"))
+    if raw_currency is not None and (len(raw_currency) != 3 or not raw_currency.isalpha()):
+        raise InvalidRequest(
+            f"Invalid 3-letter currency code '{raw_currency}'.",
+            run_id=run_id,
+            node="intake",
+        )
 
     notes = [f"intake: normalized role='{role}', location='{location}'"]
     resolved_currency = _resolve_currency_with_store(
-        _clean_optional_str(raw.get("currency")), country, _resolve_user_id(raw), notes
+        raw_currency, country, _resolve_user_id(raw), notes
     )
     work_mode = _clean_optional_str(raw.get("work_mode"))
     normalized_payload: dict[str, Any] = {

@@ -207,6 +207,13 @@ class ConsoleRunner:
         record, channel = resolved
 
         if resume_payload.get("action") == "cancel":
+            if record.status not in ("paused", "running"):
+                raise ValueError(f"Run {record.run_id} is '{record.status}', not active/paused.")
+            existing = self._tasks.get(record.run_id)
+            if existing is not None and not existing.done():
+                existing.cancel()
+                await asyncio.gather(existing, return_exceptions=True)
+                self._tasks.pop(record.run_id, None)
             channel.publish("approve_plan", "warning", {"message": "Run cancelled by user."})
             await self.store.save_progress(
                 record.run_id,

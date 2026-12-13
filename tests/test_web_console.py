@@ -301,6 +301,10 @@ async def test_console_full_sse_lifecycle_replay_and_restart_survival(
         ids_res = (await c2.get(f"/runs/{run_id}/postings?ids=p-1,p-2")).json()
         assert ids_res["total"] == 2
 
+        # Cancelling an already-completed run is rejected cleanly (409)
+        cancel_done = await c2.post(f"/runs/{run_id}/resume", json={"action": "cancel"})
+        assert cancel_done.status_code == 409
+
 
 @pytest.mark.asyncio
 async def test_console_error_redaction_and_cancel_path(

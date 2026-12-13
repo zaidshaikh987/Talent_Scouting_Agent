@@ -173,9 +173,6 @@
 
   async function postResume(body) {
     if (!state.runId) return;
-    document.getElementById("pause-slot").classList.add("d-none");
-    document.getElementById("timeline-shell").classList.remove("d-none");
-    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
     setConnectionStatus("connected", "Resuming...");
     const res = await fetch(`/runs/${encodeURIComponent(state.runId)}/resume`, {
       method: "POST",
@@ -184,12 +181,18 @@
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Resume failed" }));
+      setConnectionStatus("error", err.detail || "Resume failed");
+      const submitBtn = document.getElementById("live-clarify-submit");
+      if (submitBtn) submitBtn.disabled = false;
       window.ScoutRender.error(
         { seq: state.lastSeq + 1, node: "resume", data: { node: "resume", message: err.detail } },
         ctx,
       );
       return;
     }
+    document.getElementById("pause-slot").classList.add("d-none");
+    document.getElementById("timeline-shell").classList.remove("d-none");
+    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
     if (!state.source && !state.terminalReached) {
       connectEvents(state.runId);
     }
@@ -197,8 +200,6 @@
 
   async function editPlan(editedPlan) {
     if (!state.runId) return;
-    document.getElementById("pause-slot").classList.add("d-none");
-    document.getElementById("timeline-shell").classList.remove("d-none");
     setConnectionStatus("connected", "Re-planning...");
     const res = await fetch(`/runs/${encodeURIComponent(state.runId)}/plan/edit`, {
       method: "POST",
@@ -207,12 +208,16 @@
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Plan edit failed" }));
+      setConnectionStatus("error", err.detail || "Plan edit failed");
       window.ScoutRender.error(
         { seq: state.lastSeq + 1, node: "approve_plan", data: { node: "approve_plan", message: err.detail } },
         ctx,
       );
       return;
     }
+    document.getElementById("pause-slot").classList.add("d-none");
+    document.getElementById("timeline-shell").classList.remove("d-none");
+    document.getElementById("btn-toggle-pause-log").classList.add("d-none");
     if (!state.source && !state.terminalReached) {
       connectEvents(state.runId);
     }

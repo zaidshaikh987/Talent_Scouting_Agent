@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 from langchain_core.tools import tool
+from pydantic import ValidationError
 from tenacity import (
     AsyncRetrying,
     RetryCallState,
@@ -340,19 +341,56 @@ class AdzunaClient:
                             reason=f"Adzuna client error HTTP {resp.status_code}",
                             retries=max(0, attempts - 1),
                         )
-                    payload = resp.json()
-                    items = payload.get("results") or []
-                    postings = [
-                        _parse_raw_posting(item, country) for item in items if item.get("id")
-                    ]
-                    total = int(payload["count"]) if payload.get("count") is not None else None
+                    try:
+                        payload = resp.json()
+                    except (ValueError, TypeError) as json_exc:
+                        reason = f"Adzuna returned invalid JSON payload: {json_exc}"
+                        logger.warning(reason)
+                        return FetchResult(
+                            postings=[],
+                            exhausted=True,
+                            reason=reason,
+                            retries=max(0, attempts - 1),
+                        )
+                    if not isinstance(payload, dict):
+                        reason = f"Adzuna returned non-object payload ({type(payload).__name__})"
+                        logger.warning(reason)
+                        return FetchResult(
+                            postings=[],
+                            exhausted=True,
+                            reason=reason,
+                            retries=max(0, attempts - 1),
+                        )
+                    raw_items = payload.get("results")
+                    items = raw_items if isinstance(raw_items, list) else []
+                    postings: list[RawPosting] = []
+                    skipped_malformed = 0
+                    for item in items:
+                        if not isinstance(item, dict) or not item.get("id"):
+                            continue
+                        try:
+                            postings.append(_parse_raw_posting(item, country))
+                        except (ValidationError, ValueError, TypeError) as row_exc:
+                            skipped_malformed += 1
+                            logger.warning(
+                                "Skipping malformed Adzuna posting id=%r: %s",
+                                item.get("id"),
+                                row_exc,
+                            )
+                    total_raw = payload.get("count")
+                    try:
+                        total = int(total_raw) if total_raw is not None else None
+                    except (ValueError, TypeError):
+                        total = None
                     logger.info(
-                        "Adzuna response country=%s page=%d what=%r where=%r returned=%d total=%s",
+                        "Adzuna response country=%s page=%d what=%r where=%r "
+                        "returned=%d skipped=%d total=%s",
                         country,
                         page,
                         what,
                         where,
                         len(postings),
+                        skipped_malformed,
                         total,
                     )
                     return FetchResult(

@@ -27,6 +27,7 @@ from talent_scout.tools.jobs_api import (
     bind_jobs_tool,
     collect_fetch_results,
     fetch_jobs,
+    infer_country,
     use_jobs_client,
 )
 from talent_scout.tools.salary import normalize_posting_salary
@@ -82,11 +83,14 @@ def _plan_tool_prompt(plan: SearchPlan) -> list[Any]:
     ]
 
 
+MAX_MODEL_TOOL_CALLS: int = 8
+
+
 async def _run_model_tool_calls(
     plan: SearchPlan, tool_calls: list[dict[str, Any]]
 ) -> list[RawPosting]:
-    """Execute model-emitted fetch_jobs calls, falling back to baseline if none emitted."""
-    calls = [c for c in tool_calls if c.get("name") == "fetch_jobs"]
+    """Execute bounded, deduplicated model fetch_jobs calls, falling back if none emitted."""
+    calls = [c for c in tool_calls if c.get("name") == "fetch_jobs"][:MAX_MODEL_TOOL_CALLS]
     if not calls:
         calls = [
             {
@@ -103,8 +107,29 @@ async def _run_model_tool_calls(
     collected: list[RawPosting] = []
     for call in calls:
         args = dict(call.get("args") or {})
-        postings = await fetch_jobs.ainvoke(args)
+        raw_country = str(args.get("country") or plan.country).strip().lower()
+        country = infer_country(raw_country) or (
+            raw_country if len(raw_country) == 2 else plan.country
+        )
+        try:
+            days_old = max(1, min(int(args.get("days_old") or plan.days_old), 365))
+        except (ValueError, TypeError):
+            days_old = plan.days_old
+        try:
+            page = max(1, min(int(args.get("page") or 1), 100))
+        except (ValueError, TypeError):
+            page = 1
+        norm_args: dict[str, Any] = {
+            "what": str(args.get("what") or plan.title_variants[0]).strip(),
+            "where": str(args.get("where") or plan.location).strip(),
+            "country": country,
+            "days_old": days_old,
+            "page": page,
+        }
+        postings = await fetch_jobs.ainvoke(norm_args)
         collected.extend(postings)
+        if len(collected) >= plan.target_count:
+            break
     return collected
 
 
