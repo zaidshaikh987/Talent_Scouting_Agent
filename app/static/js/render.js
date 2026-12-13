@@ -580,8 +580,11 @@
       const kpiDisclosed = document.getElementById("kpi-disclosed");
       const kpiMedian = document.getElementById("kpi-median");
       const text = String(d.text || "");
-      const pctMatch = text.match(/(\d+(?:\.\d+)?%)/);
-      const medMatch = text.match(/median(?:\s+annual\s+salary\s+of|\s+of)?\s+([\d,]+(?:\.\d+)?\s+[A-Z]{3})/i);
+      const pctMatch =
+        text.match(/(\d+(?:\.\d+)%)\s+disclosure\s+share/i) ||
+        text.match(/disclosure\s+share\s+(?:of\s+)?(\d+(?:\.\d+)%)/i) ||
+        text.match(/Disclosed:\s*\d+\s+of\s+\d+\s+\((\d+(?:\.\d+)%)\)/i);
+      const medMatch = text.match(/median(?:\s+\w+){0,3}?\s+(?:of\s+)?([\d,]+(?:\.\d+)?\s+[A-Z]{3})/i);
       if (Number(d.n || 0) === 0) {
         if (kpiDisclosed) kpiDisclosed.textContent = "0.0%";
         if (kpiMedian) kpiMedian.textContent = "Unavailable";
@@ -702,15 +705,19 @@
 
     const kpiDisclosed = document.getElementById("kpi-disclosed");
     const kpiMedian = document.getElementById("kpi-median");
-    if (kpiDisclosed && kpiDisclosed.textContent === "--") {
+    if (kpiDisclosed) {
       if (d.histogram && typeof d.histogram.count === "number" && analysed > 0) {
         kpiDisclosed.textContent = `${((d.histogram.count / analysed) * 100).toFixed(1)}%`;
-      } else {
+      } else if (kpiDisclosed.textContent === "--") {
         kpiDisclosed.textContent = "0.0%";
       }
     }
-    if (kpiMedian && kpiMedian.textContent === "--" && (!d.histogram || !d.histogram.count)) {
-      kpiMedian.textContent = "Unavailable";
+    if (kpiMedian) {
+      if (d.histogram && d.histogram.median !== null && d.histogram.median !== undefined) {
+        kpiMedian.textContent = `${formatNumber(d.histogram.median)} ${d.histogram.currency || band.currency || ""}`.trim();
+      } else if (kpiMedian.textContent === "--" && (!d.histogram || !d.histogram.count)) {
+        kpiMedian.textContent = "Unavailable";
+      }
     }
 
     if (global.bootstrap && global.bootstrap.Tab) {

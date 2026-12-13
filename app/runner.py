@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import statistics
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -47,7 +48,14 @@ def build_salary_histogram(
         )
     ]
     if not values:
-        return {"buckets": [], "min": None, "max": None, "count": 0, "currency": currency}
+        return {
+            "buckets": [],
+            "min": None,
+            "max": None,
+            "median": None,
+            "count": 0,
+            "currency": currency,
+        }
 
     lo = min(values)
     hi = max(values)
@@ -79,6 +87,7 @@ def build_salary_histogram(
         "buckets": bucket_items,
         "min": round(lo, 2),
         "max": round(hi, 2),
+        "median": round(statistics.median(values), 2),
         "count": len(values),
         "currency": currency,
     }
