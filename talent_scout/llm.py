@@ -11,7 +11,7 @@ import httpx
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 from tenacity import (
     RetryCallState,
     retry,
@@ -37,6 +37,18 @@ try:
     _TRANSIENT_PROVIDER_ERRORS = (*_TRANSIENT_PROVIDER_ERRORS, _GoogleAPIError)
 except ImportError:  # pragma: no cover
     pass
+try:
+    from anthropic import APIError as _AnthropicAPIError
+
+    _TRANSIENT_PROVIDER_ERRORS = (*_TRANSIENT_PROVIDER_ERRORS, _AnthropicAPIError)
+except ImportError:  # pragma: no cover
+    pass
+try:
+    from openai import APIError as _OpenAIAPIError
+
+    _TRANSIENT_PROVIDER_ERRORS = (*_TRANSIENT_PROVIDER_ERRORS, _OpenAIAPIError)
+except ImportError:  # pragma: no cover
+    pass
 
 
 @lru_cache(maxsize=16)
@@ -51,27 +63,43 @@ def get_chat_model(settings: Settings | None = None) -> BaseChatModel:
     cfg = settings or get_settings()
     validate_runtime_config(cfg, require_llm=True, require_jobs_api=False)
     api_key = cfg.resolve_llm_api_key()
-    provider = cfg.llm_provider
+    provider = cfg.resolve_llm_provider()
+    model = cfg.resolve_llm_model()
 
     if provider == "anthropic":
         from langchain_anthropic import ChatAnthropic
 
-        return ChatAnthropic(model=cfg.llm_model, api_key=api_key, temperature=0)  # type: ignore[call-arg, arg-type]
+        return ChatAnthropic(  # type: ignore[call-arg]
+            model=model,
+            api_key=SecretStr(api_key),
+            temperature=0,
+            max_tokens=4096,
+            max_retries=0,
+            timeout=45.0,
+        )
     if provider == "openai":
         from langchain_openai import ChatOpenAI
 
-        return ChatOpenAI(model=cfg.llm_model, api_key=api_key, temperature=0)  # type: ignore[arg-type]
+        oai_kwargs: dict[str, Any] = {
+            "model": model,
+            "api_key": api_key,
+            "max_retries": 0,
+            "timeout": 45.0,
+        }
+        if not re.match(r"^(?:o[1-9]|gpt-5)", model.lower()):
+            oai_kwargs["temperature"] = 0
+        return ChatOpenAI(**oai_kwargs)
     if provider in ("google", "gemini"):
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         kwargs: dict[str, Any] = {
-            "model": cfg.llm_model,
+            "model": model,
             "google_api_key": api_key,
             "max_output_tokens": 4096,
             "max_retries": 0,
             "timeout": 45.0,
         }
-        if "flash-lite" not in cfg.llm_model.lower():
+        if "flash-lite" not in model.lower():
             kwargs["temperature"] = 0
         return ChatGoogleGenerativeAI(**kwargs)
     raise ConfigError(f"Unsupported LLM provider: {provider}", node="llm")
@@ -89,10 +117,15 @@ def _is_transient_llm_error(exc: BaseException) -> bool:
         "502",
         "504",
         "429",
+        "rate_limit",
+        "rate limit",
+        "ratelimit",
         "unavailable",
         "resource_exhausted",
         "overloaded",
         "timed out",
+        "timeout",
+        "connection",
     )
     return any(tok in msg for tok in transient_tokens)
 

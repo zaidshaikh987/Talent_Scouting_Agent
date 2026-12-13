@@ -1,4 +1,4 @@
-.PHONY: setup fmt lint types check test coverage-strict run live-test clean
+.PHONY: setup fmt lint types check test coverage-strict run ui live-test clean
 
 setup:
 	pip install -r requirements.txt
@@ -25,6 +25,9 @@ coverage-strict:
 
 run:
 	python -m talent_scout.cli
+
+ui:
+	uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 live-test:
 	pytest -m live

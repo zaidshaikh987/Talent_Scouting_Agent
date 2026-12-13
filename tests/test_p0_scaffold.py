@@ -63,6 +63,61 @@ def test_config_resolves_provider_specific_key(monkeypatch: pytest.MonkeyPatch) 
     validate_runtime_config(settings, require_llm=True, require_jobs_api=True)
 
 
+def test_config_auto_detects_provider_and_safe_default_model_across_claude_openai_gemini(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from talent_scout.llm import get_chat_model
+
+    for key in (
+        "LLM_PROVIDER",
+        "LLM_MODEL",
+        "LLM_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    # OpenAI key alone -> resolves openai + gpt-4o-mini cleanly
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-key")
+    s_oai = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s_oai.resolve_llm_provider() == "openai"
+    assert s_oai.resolve_llm_model() == "gpt-4o-mini"
+    assert s_oai.resolve_llm_api_key() == "sk-test-openai-key"
+    assert type(get_chat_model(s_oai)).__name__ == "ChatOpenAI"
+
+    # Explicit OpenAI reasoning model omits temperature=0 cleanly
+    s_o3 = Settings(_env_file=None, LLM_PROVIDER="openai", LLM_MODEL="o3-mini", LLM_API_KEY="sk-test")  # type: ignore[call-arg]
+    assert type(get_chat_model(s_o3)).__name__ == "ChatOpenAI"
+
+    # Explicit provider=openai + mismatched copied default model claude-sonnet-4-5 -> gpt-4o-mini
+    s_mismatch = Settings(_env_file=None, LLM_PROVIDER="openai", LLM_MODEL="claude-sonnet-4-5", LLM_API_KEY="sk-test")  # type: ignore[call-arg]
+    assert s_mismatch.resolve_llm_model() == "gpt-4o-mini"
+
+    # Copied .env.example default LLM_PROVIDER=anthropic/LLM_MODEL=claude-sonnet-4-5 + OPENAI_API_KEY
+    s_copied_env = Settings(_env_file=None, LLM_PROVIDER="anthropic", LLM_MODEL="claude-sonnet-4-5", OPENAI_API_KEY="sk-copied-oai")  # type: ignore[call-arg]
+    assert s_copied_env.resolve_llm_provider() == "openai"
+    assert s_copied_env.resolve_llm_model() == "gpt-4o-mini"
+    assert s_copied_env.resolve_llm_api_key() == "sk-copied-oai"
+
+    # Gemini key alone -> resolves google + gemini-2.5-flash cleanly
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestGeminiKey123456")
+    s_gem = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s_gem.resolve_llm_provider() == "google"
+    assert s_gem.resolve_llm_model() == "gemini-2.5-flash"
+    assert type(get_chat_model(s_gem)).__name__ == "ChatGoogleGenerativeAI"
+
+    # Anthropic explicit or key-based -> resolves ChatAnthropic cleanly
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-test")
+    s_ant = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s_ant.resolve_llm_provider() == "anthropic"
+    assert s_ant.resolve_llm_model() == "claude-sonnet-4-5"
+    assert type(get_chat_model(s_ant)).__name__ == "ChatAnthropic"
+
+
 def test_logging_includes_run_id_and_node() -> None:
     stream = StringIO()
     configure_logging("INFO")
