@@ -536,7 +536,11 @@
   function renderInterrupt(ev, ctx) {
     const d = ev.data || {};
     const stage = d.kind === "plan_approval" ? "plan" : "clarify";
-    stopCardTimer(ctx, ev.node);
+    const rec = stopCardTimer(ctx, ev.node);
+    const pauseMsg =
+      d.kind === "plan_approval"
+        ? "Paused for search plan approval."
+        : "Paused for hiring request clarification.";
     setStageState(stage, "paused");
     ctx.setConnectionStatus("paused", "Paused — input needed");
     setActivityBanner(
@@ -546,13 +550,23 @@
         : "Answer the clarification questions above to resume.",
       "paused"
     );
-    appendTimelineCard(ctx, {
-      node: ev.node,
-      statusClass: "status-warn",
-      icon: "bi-pause-circle-fill text-warning",
-      rightText: `#${ev.seq}`,
-      message: d.kind === "plan_approval" ? "Paused for search plan approval." : "Paused for hiring request clarification.",
-    });
+    if (rec && rec.el) {
+      rec.el.className = "timeline-card status-warn";
+      const iconEl = rec.el.querySelector(".bi");
+      if (iconEl) iconEl.className = "bi bi-pause-circle-fill text-warning";
+      const timerEl = rec.el.querySelector('[data-role="timer"]');
+      if (timerEl) timerEl.textContent = `#${ev.seq}`;
+      const msgEl = rec.el.querySelector('[data-role="msg"]');
+      if (msgEl) msgEl.textContent = pauseMsg;
+    } else {
+      appendTimelineCard(ctx, {
+        node: ev.node,
+        statusClass: "status-warn",
+        icon: "bi-pause-circle-fill text-warning",
+        rightText: `#${ev.seq}`,
+        message: pauseMsg,
+      });
+    }
     if (!ctx.skipPauseMount) {
       if (d.kind === "plan_approval") renderPlanPanel(d, ctx);
       else renderClarifyPanel(d, ctx);

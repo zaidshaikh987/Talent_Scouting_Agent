@@ -703,3 +703,91 @@ def test_zero_disclosed_comp_forced_low_grammar_and_broaden_notes() -> None:
         skill_ids={"Cloud": ["a"], "AI": ["b"]},
     )
     assert all("1 posting." in i.text for i in single)
+
+
+def test_brief_no_duplicate_decimal_comp_sentence_no_misattribution_and_skill_casing() -> None:
+    """Decimal p25 must not duplicate comp prose, unmatched skills never inherit lead IDs, and skill casing stays Title Case."""
+    from talent_scout.nodes.brief import _finalize_grounded_draft, _num_present
+
+    assert _num_present("Middle 50% is 127,587.5 to 176,250 USD.", 127587.5) is True
+    assert _num_present("Middle 50% is 127,588 to 176,250 USD.", 127587.5) is True
+
+    pids = [f"p-{i}" for i in range(10)]
+    merged = MergedAnalysis(
+        total_postings=10,
+        posting_ids=pids,
+        demand=DemandStats(n_relevant=10, n_recent_7d=4, relevant_posting_ids=pids),
+        compensation=CompensationStats(
+            annual_min=100000.0,
+            annual_p25=127587.5,
+            annual_median=165180.0,
+            annual_p75=176250.0,
+            annual_max=210000.0,
+            n_disclosed=4,
+            n_missing=6,
+            currency="USD",
+            disclosed_values=[127587.5, 150000.0, 180360.0, 190000.0],
+            disclosed_posting_ids=pids[:4],
+        ),
+        skills=[
+            SkillCount(canonical="Python", n_postings=6, posting_ids=pids[:6]),
+            SkillCount(canonical="engineering", n_postings=2, posting_ids=pids[6:8]),
+        ],
+    )
+    draft = BriefDraft(
+        summary="Hiring sees 10 roles. Disclosed pay is healthy with Python leading.",
+        insights=[
+            Insight(
+                text="10 active postings in the market.",
+                confidence="Medium",
+                n_postings=10,
+                posting_ids=pids,
+                dimension="demand",
+            ),
+            Insight(
+                text=(
+                    "Compensation data reflects a median annual salary of 165,180 USD with a middle "
+                    "50% range of 127,587.5 to 176,250 USD and a 40.0% (4/10) disclosure share."
+                ),
+                confidence="Low",
+                confidence_reason="Only 4 disclosed postings.",
+                n_postings=4,
+                posting_ids=pids[:4],
+                dimension="compensation",
+            ),
+            Insight(
+                text="Figma appears in 3 postings.",
+                confidence="Low",
+                n_postings=0,
+                posting_ids=[],
+                dimension="skills",
+            ),
+            Insight(
+                text="engineering appears in 2 postings.",
+                confidence="Low",
+                n_postings=2,
+                posting_ids=pids[6:8],
+                dimension="skills",
+            ),
+        ],
+        recommendations=Recommendations(
+            title="Software Engineer",
+            salary_band=SalaryBand(min=127587.5, max=176250.0, currency="USD"),
+            lead_skills=["Python", "engineering"],
+        ),
+        outlook="Competitive",
+        outlook_reason="Healthy demand.",
+    )
+    grounded = _finalize_grounded_draft(
+        draft,
+        HiringRequest(role="Software Engineer", location="Austin, Texas", country="us"),
+        merged,
+        is_fallback=False,
+    )
+    comp_ins = next(i for i in grounded.insights if i.dimension == "compensation")
+    assert comp_ins.text.count("165,180") == 1
+    assert "Disclosed: 4 of 10" not in comp_ins.text
+    assert all("Figma" not in i.text for i in grounded.insights)
+    sk_ins = next(i for i in grounded.insights if i.dimension == "skills")
+    assert sk_ins.text.startswith("Engineering ")
+    assert sk_ins.posting_ids == pids[6:8]

@@ -301,7 +301,7 @@
         return `
           <li>
             <button type="button" class="dropdown-item d-flex justify-content-between align-items-center gap-2 history-run-item ${r.run_id === cur ? "active" : ""}" data-run-id="${esc(r.run_id)}">
-              <span class="text-truncate" style="max-width:170px">${esc(r.request.role)}${esc(loc)}</span>
+              <span class="text-truncate" style="max-width:240px">${esc(r.request.role)}${esc(loc)}</span>
               <span class="status-chip ${badgeCls}">${esc(r.status)}</span>
             </button>
           </li>

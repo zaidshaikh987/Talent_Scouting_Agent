@@ -37,8 +37,6 @@ _VAGUE_ANSWERS: set[str] = {
     "na",
     "n/a",
     "none",
-    "yes",
-    "no",
     "maybe",
     "?",
 }
@@ -49,15 +47,23 @@ def clear_idempotency_registry() -> None:
     _EMITTED_CLARIFY_KEYS.clear()
 
 
+def _effect_key(run_id: str, attempt: int) -> str:
+    """Return canonical state marker key for recorded_effects."""
+    return f"clarify:{run_id}:attempt={attempt}"
+
+
 def _emit_pre_interrupt_once(
     run_id: str,
     attempt: int,
     questions: list[str],
     hook: Callable[[str, int, list[str]], None] | None,
+    recorded_effects: set[str] | None = None,
 ) -> None:
     """Run any pre-interrupt side effect at most once per (run_id, attempt)."""
     key = (run_id, attempt)
-    if key in _EMITTED_CLARIFY_KEYS:
+    marker = _effect_key(run_id, attempt)
+    if key in _EMITTED_CLARIFY_KEYS or (recorded_effects and marker in recorded_effects):
+        _EMITTED_CLARIFY_KEYS.add(key)
         return
     _EMITTED_CLARIFY_KEYS.add(key)
     target = hook if hook is not None else _DEFAULT_PRE_INTERRUPT_HOOK
@@ -132,14 +138,43 @@ def _apply_answers_to_request(
     for question, answer in zip(questions, answers, strict=False):
         q_low = question.lower()
         ans = answer.strip()
-        if not ans or ans.lower().rstrip(".!") in _VAGUE_ANSWERS:
+        ans_low = ans.lower().rstrip(".!")
+        if not ans or ans_low in _VAGUE_ANSWERS:
             continue
-        if any(tok in q_low for tok in ("discipline", "specialty", "role", "title")):
+        if ans_low in ("yes", "no"):
+            if "remote" in q_low and ans_low == "yes":
+                work_mode = "remote"
+            elif "onsite" in q_low and ans_low == "yes":
+                work_mode = "onsite"
+            elif "hybrid" in q_low and ans_low == "yes":
+                work_mode = "hybrid"
+            else:
+                notes = f"{notes}; {ans}".strip("; ") if notes else ans
+            continue
+        if "note" in q_low or "additional" in q_low:
+            notes = f"{notes}; {ans}".strip("; ") if notes else ans
+        elif any(
+            tok in q_low
+            for tok in ("discipline", "specialty", "role", "title", "field", "focus area", "track")
+        ):
             role = (
                 ans if (len(ans.split()) >= 2 or role.lower() in ans.lower()) else f"{ans} {role}"
             )
         elif any(
-            tok in q_low for tok in ("city", "state", "location", "country", "metro", "region")
+            tok in q_low
+            for tok in (
+                "city",
+                "state",
+                "location",
+                "country",
+                "metro",
+                "region",
+                "where",
+                "area",
+                "geography",
+                "market",
+                "jurisdiction",
+            )
         ):
             location = ans
             inferred = infer_country(ans)
@@ -225,10 +260,11 @@ def _handle_vague_reask(
     questions: list[str],
     updated_req: HiringRequest,
     on_pre_interrupt: Callable[[str, int, list[str]], None] | None,
+    recorded_effects: set[str] | None = None,
 ) -> tuple[QA, HiringRequest, list[str], list[str]]:
     """Ask one follow-up question when the first answer set is vague."""
     reask = [f"Please specify a concrete option for: {questions[0]}"]
-    _emit_pre_interrupt_once(run_id, 2, reask, on_pre_interrupt)
+    _emit_pre_interrupt_once(run_id, 2, reask, on_pre_interrupt, recorded_effects)
     payload_2 = interrupt(
         {
             "pause_type": "clarify",
@@ -276,7 +312,8 @@ def clarify(
     )
     ambiguity = clarity.ambiguity if clarity else "Underspecified request."
 
-    _emit_pre_interrupt_once(run_id, 1, questions, on_pre_interrupt)
+    recorded_effects = set(state.get("recorded_effects", set()))
+    _emit_pre_interrupt_once(run_id, 1, questions, on_pre_interrupt, recorded_effects)
     payload_1 = interrupt(
         {
             "pause_type": "clarify",
@@ -294,19 +331,22 @@ def clarify(
     updated_req, assumptions = _apply_answers_to_request(state["request"], questions, answers_1)
     notes = [f"clarify: received {len(answers_1)} initial answer(s)"]
     attempts = 1
+    new_effects = {_effect_key(run_id, 1)}
 
     if _is_vague_response(answers_1):
         attempts = 2
         qa_2, updated_req, more_assumptions, more_notes = _handle_vague_reask(
-            run_id, questions, updated_req, on_pre_interrupt
+            run_id, questions, updated_req, on_pre_interrupt, recorded_effects
         )
         qas.append(qa_2)
         assumptions.extend(more_assumptions)
         notes.extend(more_notes)
+        new_effects.add(_effect_key(run_id, 2))
 
     return {
         "clarifications": qas,
         "clarify_attempts": attempts,
+        "recorded_effects": new_effects,
         "request": updated_req,
         "assumptions": assumptions,
         "run_notes": notes,

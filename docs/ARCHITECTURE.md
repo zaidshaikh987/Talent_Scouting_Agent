@@ -67,4 +67,4 @@ flowchart LR
 
 ## 4. ADR Log
 
-The ADR log (`ADR-01` through `ADR-12`) lives in [`docs/DECISIONS.md`](DECISIONS.md).
+The ADR log (`ADR-01` through `ADR-13`) lives in [`docs/DECISIONS.md`](DECISIONS.md).

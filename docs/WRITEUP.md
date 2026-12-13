@@ -14,10 +14,10 @@ For large result sets (`MAX_POSTINGS = 300`), `dispatch_batches` slices postings
 
 Two human checkpoints use LangGraph `interrupt()` inside nodes (never in conditional edges) and resume on the same `thread_id` via `Command(resume=...)`:
 
-1. **Clarify pause (`clarify`, Pause 1):** `assess_clarity` routes underspecified requests (`"Engineer, Texas"`) into `clarify`, asking one to three targeted questions while skipping clear requests (`"Data Analyst, Bangalore"`). Because LangGraph re-executes paused nodes from the top on resume, pre-interrupt hooks are keyed by `(run_id, attempt)` in `recorded_effects` to prevent duplicate execution. Vague answers trigger at most one follow-up before recording an explicit assumption.
+1. **Clarify pause (`clarify`, Pause 1):** `assess_clarity` routes underspecified requests (`"Engineer, Texas"`) into `clarify`, asking one to three targeted questions while skipping clear requests (`"Data Analyst, Bangalore"`). Because LangGraph re-executes paused nodes from the top on resume, pre-interrupt hooks check both the in-process idempotency cache (`_EMITTED_CLARIFY_KEYS`) and committed `recorded_effects` markers (`clarify:<run_id>:attempt=<n>`) emitted upon resume. Vague answers trigger at most one follow-up before recording an explicit assumption.
 2. **Plan approval (`approve_plan`, Pause 2):** After `plan_search`, the agent pauses so the reviewer can approve the `SearchPlan` or submit edits routing back to `plan_search`.
 
-Both the CLI and Gradio UI share `MemorySaver` checkpointing (preserving state across browser reloads via `thread_id`) and `InMemoryStore` per-user currency memory recalled at `intake`.
+The CLI and Gradio UI use `MemorySaver` checkpointing, the FastAPI + SSE console persists checkpoints across process restarts via `AsyncSqliteSaver` (`./runs.db`), and all surfaces share `InMemoryStore` per-user currency memory recalled at `intake`.
 
 ## 3. Failure modes
 
@@ -28,7 +28,7 @@ Six concrete limitations and how the system responds:
 3. **exact fingerprints miss punctuation-only near-duplicates** — `compute_fingerprint` collapses whitespace and trailing slashes but hashes punctuation verbatim (`"C++ / Linux"` vs `"C++, Linux"`), allowing near-duplicate reposts past dedupe — **unmitigated**.
 4. **broaden-twice on a niche role admits off-discipline postings** — widening `title_variants` and geography twice when `< 15` postings match can admit adjacent roles — mitigated by capping broadening at `MAX_BROADEN = 2`, logging `broaden_attempts`, and tagging thin evidence `Low`.
 5. **IQR on n < 8 is near-meaningless but still printed** — when 1–7 disclosed salaries exist, `p25` and `p75` collapse around sparse outliers while still rendered — mitigated by forcing `Low` directional confidence and printing exact disclosure share (`disclosed / total`).
-6. **MemorySaver loses an in-flight pause on restart** — active checkpoint threads live in process RAM, so restarting the server drops paused runs — mitigated via documentation (`ADR-09`) and clear `thread_id` lookup errors.
+6. **CLI/Gradio `MemorySaver` loses an in-flight pause on restart** — while the FastAPI web console persists paused runs in SQLite (`AsyncSqliteSaver`), headless CLI and Gradio runs keep checkpoint threads in process RAM (`ADR-09`), mitigated via documentation and clear `thread_id` lookup errors.
 
 ## 4. What's next
 

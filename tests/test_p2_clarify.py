@@ -173,6 +173,7 @@ def test_tp2_5_pre_interrupt_side_effect_runs_once_after_resume(
     )
     assert resumed["__interrupt__"][0].value["pause_type"] == "plan_approval"
     assert len(effect_calls) == 1
+    assert "clarify:run-idem-1:attempt=1" in resumed["recorded_effects"]
 
 
 def test_tp2_6_vague_answer_reasks_once_then_records_assumption() -> None:
@@ -378,3 +379,24 @@ def test_clarify_direct_skip_and_helpers() -> None:
         ["Management"],
     )
     assert role_mgmt.role == "Management Consultant"
+
+    assert _is_vague_response(["yes"]) is False
+    assert _is_vague_response(["no"]) is False
+    binary_notes, _ = clarify_mod._apply_answers_to_request(
+        HiringRequest(role="Data Analyst", location="Bangalore", country="in"),
+        ["Include contract roles?"],
+        ["yes"],
+    )
+    assert binary_notes.notes == "yes"
+
+    # Simulate pre-populated recorded_effects across process restart.
+    seen_calls: list[int] = []
+    clarify_mod.clear_idempotency_registry()
+    clarify_mod._emit_pre_interrupt_once(
+        "run-restart",
+        1,
+        ["Q1"],
+        lambda _rid, att, _qs: seen_calls.append(att),
+        recorded_effects={"clarify:run-restart:attempt=1"},
+    )
+    assert seen_calls == []

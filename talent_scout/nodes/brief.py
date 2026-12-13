@@ -128,7 +128,22 @@ def _num_present(text: str, val: float | None) -> bool:
     if val is None:
         return True
     rounded = round(val)
-    return str(rounded) in text or f"{rounded:,}" in text or f"{val:g}" in text
+    formatted_exact = _fmt_prompt_num(val)
+    if (
+        str(rounded) in text
+        or f"{rounded:,}" in text
+        or formatted_exact in text
+        or f"{val:g}" in text
+    ):
+        return True
+    for raw_num in re.findall(r"\d[\d,]*(?:\.\d+)?", text):
+        try:
+            parsed = float(raw_num.replace(",", ""))
+        except ValueError:
+            continue
+        if abs(parsed - val) <= 1.0:
+            return True
+    return False
 
 
 def _skill_name_in_text(skill_name: str, text: str) -> bool:
@@ -313,7 +328,7 @@ def _ground_comp_insight(ins: Insight, merged: MergedAnalysis) -> tuple[str, lis
 
 
 def _ground_skill_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[str], int]:
-    """Bind skills insight to exact matched skill posting IDs."""
+    """Bind skills insight strictly to matched skill IDs without misattributing unrelated skills."""
     tracked = [sk for sk in merged.skills if sk.posting_ids]
     matched = [sk for sk in tracked if _skill_matches_text(sk, ins.text)]
     if len(matched) == 1:
@@ -328,10 +343,11 @@ def _ground_skill_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[st
                     seen_u.add(pid)
                     union_ids.append(pid)
         return union_ids, len(union_ids)
-    if tracked:
-        lead = tracked[0]
-        return list(lead.posting_ids), len(lead.posting_ids)
-    return list(ins.posting_ids), len(ins.posting_ids) if ins.posting_ids else ins.n_postings
+    valid_pool = set(merged.posting_ids)
+    valid_own = [pid for pid in ins.posting_ids if pid in valid_pool]
+    if valid_own:
+        return valid_own, len(valid_own)
+    return [], 0
 
 
 def _ground_demand_insight(ins: Insight, merged: MergedAnalysis) -> tuple[list[str], int]:
@@ -530,11 +546,9 @@ def split_skill_insights(
                     if is_fallback
                     else None
                 )
-                txt = (
-                    f"{sk_name} appears in {_plural(n_cohort)}."
-                    if n_cohort == len(unique_pids)
-                    else f"{sk_name} appears in {_plural(n_cohort, 'additional distinct posting')}."
-                )
+                disp_name = format_skill_display(sk_name)
+                noun = "posting" if n_cohort == len(unique_pids) else "additional distinct posting"
+                txt = f"{disp_name} appears in {_plural(n_cohort, noun)}."
                 result.append(
                     Insight(
                         text=txt,
@@ -556,7 +570,16 @@ def split_skill_insights(
         n_cohort = len(cohort)
         txt = ins.text
         if raw_pids and n_cohort < len(raw_pids) and target_name:
-            txt = f"{target_name} appears in {_plural(n_cohort, 'additional distinct posting')}."
+            disp_name = format_skill_display(target_name)
+            txt = f"{disp_name} appears in {_plural(n_cohort, 'additional distinct posting')}."
+        elif target_name and target_name != format_skill_display(target_name):
+            disp_name = format_skill_display(target_name)
+            txt = re.sub(
+                rf"(?<![A-Za-z0-9_+#.]){re.escape(target_name)}(?![A-Za-z0-9_+#.])",
+                disp_name,
+                txt,
+                flags=re.IGNORECASE,
+            )
         conf = "Low" if is_fallback else ins.confidence
         floor = confidence_floor(n_cohort)
         if not is_fallback and _CONF_RANK[conf] < _CONF_RANK[floor] and not ins.confidence_reason:
@@ -599,15 +622,16 @@ def _finalize_grounded_draft(
         for ins in draft.insights
         if ins.dimension != "skills"
     ]
-    raw_skills = [
-        (
-            ins
-            if any(_skill_name_in_text(sk_name, ins.text) for sk_name in skill_id_map)
-            else _ground_insight(ins, merged, is_fallback=is_fallback)
-        )
-        for ins in draft.insights
-        if ins.dimension == "skills"
-    ]
+    raw_skills: list[Insight] = []
+    for ins in draft.insights:
+        if ins.dimension != "skills":
+            continue
+        if any(_skill_name_in_text(sk_name, ins.text) for sk_name in skill_id_map):
+            raw_skills.append(ins)
+        else:
+            grounded_unmatched = _ground_insight(ins, merged, is_fallback=is_fallback)
+            if grounded_unmatched.n_postings > 0 or merged.total_postings == 0:
+                raw_skills.append(grounded_unmatched)
     skill_grounded = split_skill_insights(raw_skills, skill_id_map, is_fallback=is_fallback)
     grounded = [*non_skill_grounded, *skill_grounded]
 

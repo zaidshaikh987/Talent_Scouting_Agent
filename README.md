@@ -3,7 +3,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangGraph StateGraph](https://img.shields.io/badge/LangGraph-StateGraph%20%2B%20HITL-1C3C3C)](https://langchain-ai.github.io/langgraph/)
 [![Pydantic v2](https://img.shields.io/badge/Pydantic-v2%20StrictModel-E92063)](https://docs.pydantic.dev/)
-[![Test Suite](https://img.shields.io/badge/Tests-149%20Passing%20%7C%2091%25%20Strict%20Cov-2EA44F)](tests/)
+[![Test Suite](https://img.shields.io/badge/Tests-155%20Passing%20%7C%2091%25%20Strict%20Cov-2EA44F)](tests/)
 
 > **A human-in-the-loop LangGraph & LangChain agent that turns an ambiguous hiring request into an evidence-backed JSON + Markdown market brief** — open job volume and 7-day recency, normalized annual compensation (`p25`, median, `p75`, disclosure share) in a single currency, canonicalized skills counted once per posting, hiring outlook, and full `posting_ids` provenance.
 
@@ -106,8 +106,8 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 
 | Sample | Input Request | Pause 1 (`clarify`) | Analysed (`Send` Batches) | 25th / Median / 75th Percentile | Pay Disclosed | Lead Skills & Outlook | Artifacts |
 |---|---|---:|---:|---|---:|---|---|
-| **Clear Run** | `Data Analyst`, `Bangalore` | Skipped (`None`) | `154` (`4` batches) | `334,000` / `1,200,000` / `2,050,000 INR` | `23 / 154` (`14.9%`) | `Cloud, AI, Data Engineering, Power BI, SQL` — **Competitive** | [`brief.md`](samples/clear/brief.md) · [`brief.json`](samples/clear/brief.json) · [`questions.md`](samples/clear/questions.md) |
-| **Ambiguous Run** | `Engineer`, `Texas` | `2` questions (`Software Engineer`, `Austin, Texas`) | `209` (`6` batches) | `127,588` / `165,180` / `176,250 USD` | `44 / 209` (`21.1%`) | `Full-Stack, AI, Cloud, Java, Python` — **Competitive** | [`brief.md`](samples/ambiguous/brief.md) · [`brief.json`](samples/ambiguous/brief.json) · [`questions.md`](samples/ambiguous/questions.md) |
+| **Clear Run** | `Data Analyst`, `Bangalore` | Skipped (`None`) | `100` (`3` batches) | `252,000` / `1,100,000` / `1,700,000 INR` | `13 / 100` (`13.0%`) | `Cloud, AI, Data Engineering, SQL, Python` — **Competitive** | [`brief.md`](samples/clear/brief.md) · [`brief.json`](samples/clear/brief.json) · [`questions.md`](samples/clear/questions.md) |
+| **Ambiguous Run** | `Engineer`, `Texas` | `2` questions (`Software Engineer`, `Austin, Texas`) | `97` (`3` batches) | `142,750` / `165,360` / `197,600 USD` | `17 / 97` (`17.5%`) | `Full-Stack, AI, Cloud, Java, React` — **Competitive** | [`brief.md`](samples/ambiguous/brief.md) · [`brief.json`](samples/ambiguous/brief.json) · [`questions.md`](samples/ambiguous/questions.md) |
 
 ---
 
@@ -117,7 +117,7 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Layer boundaries, node register, invariant table, and dependency diagram |
 | [`docs/STATE.md`](docs/STATE.md) | Field-by-field `ScoutState` schema, writers, readers, and reducer invariants |
-| [`docs/COMPONENTS.md`](docs/COMPONENTS.md) | Complete 23-module responsibility map and exact line counts |
+| [`docs/COMPONENTS.md`](docs/COMPONENTS.md) | Complete 28-module responsibility map (`talent_scout/` + `app/`) and exact line counts |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Operational decisions and `ADR-01` through `ADR-13` threshold justifications |
 | [`docs/WRITEUP.md`](docs/WRITEUP.md) | 1-page design rationale, HITL mechanics, honest failure modes, and roadmap |
 | [`docs/RESILIENCE.md`](docs/RESILIENCE.md) | 13-row offline edge-case & live Gate J resilience verification matrix |
@@ -130,7 +130,7 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 
 - **`ruff check .` & `black --check .`**: Zero lint or formatting violations.
 - **`mypy` & `mypy app --strict`**: Strict type-checking clean across all `23` files in `talent_scout/` and `5` modules in `app/`.
-- **`pytest -m "not live"`**: `149 passed` offline unit, graph, HITL resume, resilience, UI/CLI, FastAPI SSE + SQLite restart-recovery, architecture anti-cheat, and acceptance tests (`89.72%` total coverage, `91%` strict coverage across `nodes/`, `tools/`, `graph.py`).
+- **`pytest -m "not live"`**: `155 passed, 2 deselected` offline unit, graph, HITL resume, resilience, UI/CLI, FastAPI SSE + SQLite restart-recovery, architecture anti-cheat, and acceptance tests (`89.39%` total coverage, `91%` strict coverage across `nodes/`, `tools/`, `graph.py`).
 - **`python scripts/acceptance_report.py`**: Internal offline invariant suite (`46 / 46` weighted checks across salary period inference, percentile integrity, evidence traceability, skill cohort splitting, render honesty, assumption hygiene, and committed sample integrity).
 
 ---
@@ -140,4 +140,4 @@ Committed outputs under [`samples/`](samples/) were generated live against the A
 - **Snippet truncation:** Deduplication hashes the first 120 characters of descriptions and Adzuna feeds truncate job text, causing late-mentioned skills to be missed (`WRITEUP.md` §3.1 — *unmitigated*).
 - **Punctuation near-duplicates:** `compute_fingerprint` normalizes whitespace, casing, and trailing slashes, while punctuation variations (`"C++ / Linux"` vs `"C++, Linux"`) still create distinct hashes (*unmitigated*).
 - **Static FX table:** Cross-currency normalization relies on `STATIC_FX_RATES_TO_USD` in [`config.py`](talent_scout/config.py) and explicitly discloses assumed rates in `run_notes.assumptions`.
-- **In-process dev persistence:** Default `MemorySaver` and `InMemoryStore` survive UI browser reloads via `thread_id`, whereas full Python server restarts clear active checkpoint state (`ADR-09`).
+- **In-process CLI/Gradio persistence:** Default `MemorySaver` and `InMemoryStore` survive UI browser reloads via `thread_id`, whereas full Python server restarts clear CLI/Gradio checkpoint state (`ADR-09`). The FastAPI SSE Studio (`app/`) persists paused threads in SQLite (`./runs.db`) via `AsyncSqliteSaver` across restarts.
