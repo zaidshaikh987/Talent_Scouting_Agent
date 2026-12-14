@@ -13,6 +13,15 @@
 
 ---
 
+## Problem & Solution
+
+- **Customer Problem:** Before launching programmatic job campaigns, Joveo Customer Success Managers manually inspect scattered job boards to estimate competitiveness, salary bands, and priority skills—a slow workflow lacking traceable posting evidence. Unconstrained LLM wrappers break in real deployments by guessing ambiguous inputs, hallucinating midpoints when pay isn't disclosed, or misreading funding/monthly pay text.
+- **Production Solution:** **Talent Market Scout Agent** is a typed LangGraph `StateGraph` + LangChain agent (supporting Anthropic Claude, OpenAI GPT, and Google Gemini) deployed as a live FastAPI + SSE Studio (`AsyncSqliteSaver`) and CLI. It pauses cleanly for human clarification (`clarify`) or search-plan review (`approve_plan`), queries live Adzuna listings via model-bound `@tool fetch_jobs`, computes all quantiles and disjoint `posting_ids` deterministically in Python, and outputs a strict Pydantic `MarketBrief` (JSON + Markdown).
+
+![Talent Market Scout Agent Architecture](docs/assets/architecture.png)
+
+---
+
 ## Clone & Run in 4 Steps
 
 Works identically on **Windows (PowerShell)**, **macOS**, and **Linux**, and runs cleanly with **Anthropic Claude**, **OpenAI GPT**, or **Google Gemini** keys out of the box.
